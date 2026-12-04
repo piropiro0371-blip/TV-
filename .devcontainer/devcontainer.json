@@ -1,0 +1,37 @@
+{
+  // GitHub Codespaces 用の開発環境設定。
+  // GitHub のリポジトリ画面 →「Code」→「Codespaces」→「Create codespace on main」で起動。
+  "name": "TVリモコンアプリ (Expo)",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:22",
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "postCreateCommand": "npm ci",
+  "forwardPorts": [8081],
+  "portsAttributes": {
+    "8081": {
+      "label": "Expo (Web プレビュー / Metro)",
+      "onAutoForward": "notify"
+    }
+  },
+  "containerEnv": {
+    // Codespaces ではブラウザ自動起動ができないので無効化
+    "BROWSER": "none",
+    "EXPO_NO_TELEMETRY": "1"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "expo.vscode-expo-tools",
+        "anthropic.claude-code"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "typescript.tsdk": "node_modules/typescript/lib"
+      }
+    }
+  }
+}
