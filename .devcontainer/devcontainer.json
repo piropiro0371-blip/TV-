@@ -7,6 +7,9 @@
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "postCreateCommand": "npm ci",
+  // Codespace の起動時・接続時に Web プレビューを自動起動（起動済みなら何もしない）
+  "postStartCommand": "bash scripts/start-web.sh",
+  "postAttachCommand": "bash scripts/start-web.sh",
   "forwardPorts": [8081],
   "portsAttributes": {
     "8081": {

@@ -28,7 +28,10 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "build:web": "expo export --platform web"
+    "build:web": "expo export --platform web",
+    "web:auto": "bash scripts/start-web.sh",
+    "web:log": "tail -n 50 -f /tmp/expo-web.log",
+    "web:stop": "pkill -f \"expo start\" || true"
   },
   "private": true
 }

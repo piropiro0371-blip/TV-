@@ -22,11 +22,19 @@ PC にもスマホのブラウザにも何もインストール不要です。
 
 ### A. ブラウザでプレビュー（いちばん簡単）
 
+**Codespace を開くだけで Web プレビューが自動で起動します。** 1〜2分待ってから「ポート」タブの 8081 の地球儀マークを押すと表示されます。
+
+スマホで見たい場合は「ポート」タブで 8081 を右クリック（長押し）→「ポートの表示範囲」→ Public にして URL をスマホで開く。
+
+うまく表示されないとき：
+
 ```bash
-npm run web
+npm run web:auto   # 起動（動いていれば何もしない）
+npm run web:log    # ログを見る（Ctrl+C で抜ける）
+npm run web:stop   # 止める
 ```
 
-右下の通知「ポート 8081 を開く」→ ブラウザで表示。スマホで見たい場合は「ポート」タブで 8081 を右クリック →「ポートの表示範囲」→ Public にして URL をスマホで開く。
+> 「Error forwarding port」と出るのはサーバーが止まっているとき。Codespace は30分ほど操作がないと自動停止するので、開き直せば自動で再起動します。
 
 ### B. 実機のスマホで動かす（Expo Go）
 
@@ -41,7 +49,8 @@ npm run tunnel
 ## よく使うコマンド
 
 ```bash
-npm run web         # Web プレビュー
+npm run web:auto    # Web プレビューをバックグラウンドで起動
+npm run web         # Web プレビュー（ターミナルで直接起動）
 npm run tunnel      # Expo Go で実機確認
 npm run typecheck   # 型チェック
 npm run lint        # Lint
