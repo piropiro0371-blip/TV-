@@ -10,7 +10,9 @@
 - [x] ソニー BRAVIA ドライバー（`src/drivers/BraviaDriver.ts`）
   - 電源（setPowerStatus）・音量/状態（getVolumeInformation, getPlayingContentInfo）は REST API
   - ボタンは IRCC-IP。コードはテレビの getRemoteControllerInfo から取得
-  - 認証は事前共有キー（X-Auth-PSK）。キーは expo-secure-store に保存
+  - 認証は2通り。既定は PIN 登録（accessControl/actRegister → テレビ画面の4桁を Basic 認証で送信 → auth クッキー。以後は同じ clientid の actRegister で PIN なしに更新）。事前共有キー（X-Auth-PSK）も選択可
+  - clientid（expo-crypto の UUID）と事前共有キーは expo-secure-store に保存
+  - 注意：EU 向けの 2025年8月以降の機種は RED-DA 対応で HTTPS 必須・認証方式が変わっている報告あり。日本モデルで同様の変更があれば HTTPS 対応（自己署名証明書）が必要
 - [x] 設定画面（テレビの種類・IP・事前共有キー・接続テスト）
 - [ ] 実機での動作確認（ボタン名が機種で違う場合は `KEY_NAMES` に追加）
 - [ ] 待機中からの電源ON（Wake-on-LAN。UDP 送信にネイティブモジュールが必要 → 開発ビルド）

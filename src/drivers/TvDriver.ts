@@ -64,7 +64,22 @@ export interface TvDriver {
   scheduleRecording?(req: RecordingRequest): Promise<{ id: string }>;
   listRecordings?(): Promise<(RecordingRequest & { id: string })[]>;
   cancelRecording?(id: string): Promise<void>;
+
+  /**
+   * テレビにこのアプリを登録する（ペアリング）。対応機器のみ。
+   * 'pinShown' ならテレビ画面に番号が出ているので completePairing(番号) を呼ぶ。
+   */
+  startPairing?(): Promise<PairingStart>;
+  completePairing?(pin: string): Promise<void>;
 }
+
+export type PairingStart = 'pinShown' | 'alreadyPaired';
 
 /** 画面にそのまま表示できる日本語メッセージを持つエラー */
 export class TvError extends Error {}
+
+/** テレビへの登録（ペアリング）が必要／切れている */
+export class NeedsPairingError extends TvError {}
+
+/** 入力された番号が違う／時間切れ */
+export class WrongPinError extends TvError {}

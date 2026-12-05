@@ -3,13 +3,19 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { type ConfirmTvInfo, ConfirmTvModal } from '@/components/ConfirmTvModal';
 import { discoverTvs } from '@/discovery/discover';
 import type { FoundTv } from '@/discovery/types';
-import { TvError } from '@/drivers/TvDriver';
+import { PinModal } from '@/components/PinModal';
+import { NeedsPairingError, type TvDriver, TvError, WrongPinError } from '@/drivers/TvDriver';
 import { createTvDriver } from '@/services';
 import { useServices } from '@/ServicesProvider';
-import type { DriverKind, Settings } from '@/settings';
+import type { AuthKind, DriverKind, Settings } from '@/settings';
 import { colors } from '@/theme';
 
 const MAKER: Record<DriverKind, string> = { bravia: 'ソニー', mock: 'デモ' };
+
+const AUTHS: { kind: AuthKind; label: string }[] = [
+  { kind: 'pin', label: '番号で登録（かんたん）' },
+  { kind: 'psk', label: '事前共有キー' },
+];
 
 const DRIVERS: { kind: DriverKind; label: string }[] = [
   { kind: 'bravia', label: 'ソニー BRAVIA' },
@@ -37,7 +43,19 @@ function SettingsForm({ initial }: { initial: Settings }) {
   const [result, setResult] = useState<Result>(null);
   const [scan, setScan] = useState<ScanState>({ phase: 'idle' });
   /** 登録前の確認待ち（確認画面に出す情報と、確認後に保存する設定） */
-  const [pending, setPending] = useState<{ info: ConfirmTvInfo; settings: Settings } | null>(null);
+  const [pending, setPending] = useState<{
+    info: ConfirmTvInfo;
+    settings: Settings;
+    tv: TvDriver;
+    needsPin: boolean;
+  } | null>(null);
+  /** テレビ画面の番号の入力待ち */
+  const [pinStep, setPinStep] = useState<{
+    tv: TvDriver;
+    settings: Settings;
+    busy: boolean;
+    error: string | null;
+  } | null>(null);
   const cancelled = useRef(false);
 
   useEffect(
@@ -73,17 +91,41 @@ function SettingsForm({ initial }: { initial: Settings }) {
     setResult(null);
   };
 
+  const fail = (e: unknown, fallback: string) =>
+    setResult({ ok: false, text: e instanceof TvError ? e.message : fallback });
+
+  const confirmInfo = (next: Settings, powerOn?: boolean, nextHint?: string): ConfirmTvInfo => ({
+    maker: MAKER[next.driver],
+    model: next.model,
+    host: next.host.trim(),
+    powerOn,
+    nextHint,
+    multipleFound: scan.phase === 'done' && scan.found.length > 1,
+  });
+
+  /** 接続を確かめてから設定を保存する（登録の最後の段階） */
+  const finish = async (tv: TvDriver, next: Settings) => {
+    await tv.connect();
+    const s = await tv.getStatus();
+    await tv.disconnect();
+    const withModel = { ...next, model: tv.modelName ?? next.model };
+    await updateSettings(withModel);
+    setDraft(withModel);
+    return s;
+  };
+
   /**
    * 登録の流れ：
    * 1. 保存せずに接続テストして機種名を取得
-   * 2. 新しいテレビ（IPか機種名が前回と違う）なら確認画面で機種名を見せる
-   * 3. 「はい」で初めて保存する
+   * 2. 新しいテレビ（IPか機種名が前回と違う）または未登録なら、確認画面で機種名を見せる
+   * 3. 番号で登録する場合は、テレビ画面に出た4桁の番号を入力
+   * 4. 最後に保存する
    */
   const saveAndTest = async () => {
     setBusy(true);
     setResult(null);
+    const tv = createTvDriver(draft);
     try {
-      const tv = createTvDriver(draft);
       await tv.connect();
       const s = await tv.getStatus();
       await tv.disconnect();
@@ -92,23 +134,25 @@ function SettingsForm({ initial }: { initial: Settings }) {
         next.driver !== 'mock' &&
         (next.driver !== saved.driver || next.host.trim() !== saved.host.trim() || next.model !== saved.model);
       if (isNewTv) {
-        setPending({
-          settings: next,
-          info: {
-            maker: MAKER[next.driver],
-            model: next.model,
-            host: next.host.trim(),
-            powerOn: s.powerOn,
-            multipleFound: scan.phase === 'done' && scan.found.length > 1,
-          },
-        });
+        setPending({ settings: next, tv, needsPin: false, info: confirmInfo(next, s.powerOn) });
         return;
       }
       await updateSettings(next);
       setDraft(next);
       setResult({ ok: true, text: `接続できました（電源 ${s.powerOn ? 'ON' : '待機中'}）` });
     } catch (e) {
-      setResult({ ok: false, text: e instanceof TvError ? e.message : '接続に失敗しました' });
+      if (e instanceof NeedsPairingError && tv.startPairing) {
+        // まだ登録されていない → 機種名を確認してから番号で登録
+        const next: Settings = { ...draft, model: tv.modelName ?? draft.model };
+        setPending({
+          settings: next,
+          tv,
+          needsPin: true,
+          info: confirmInfo(next, undefined, '「はい」を押すと、テレビ画面に4桁の番号が表示されます。'),
+        });
+        return;
+      }
+      fail(e, '接続に失敗しました');
     } finally {
       setBusy(false);
     }
@@ -116,11 +160,24 @@ function SettingsForm({ initial }: { initial: Settings }) {
 
   const confirmRegister = async () => {
     if (!pending) return;
-    const { settings: next, info } = pending;
+    const { settings: next, info, tv, needsPin } = pending;
     setPending(null);
-    await updateSettings(next);
-    setDraft(next);
-    setResult({ ok: true, text: `${info.maker} ${info.model ?? ''} を登録しました` });
+    setBusy(true);
+    try {
+      if (needsPin && tv.startPairing) {
+        const started = await tv.startPairing();
+        if (started === 'pinShown') {
+          setPinStep({ tv, settings: next, busy: false, error: null });
+          return;
+        }
+      }
+      await finish(tv, next);
+      setResult({ ok: true, text: `${info.maker} ${info.model ?? ''} を登録しました` });
+    } catch (e) {
+      fail(e, '登録に失敗しました');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const cancelRegister = () => {
@@ -131,11 +188,52 @@ function SettingsForm({ initial }: { initial: Settings }) {
     });
   };
 
+  const submitPin = async (pin: string) => {
+    if (!pinStep) return;
+    const { tv, settings: next } = pinStep;
+    const complete = tv.completePairing?.bind(tv);
+    if (!complete) return;
+    setPinStep({ ...pinStep, busy: true, error: null });
+    try {
+      await complete(pin);
+      setPinStep(null);
+      await finish(tv, next);
+      setResult({ ok: true, text: `${MAKER[next.driver]} ${tv.modelName ?? next.model ?? ''} を登録しました` });
+    } catch (e) {
+      let error = e instanceof TvError ? e.message : '登録に失敗しました';
+      if (e instanceof WrongPinError && tv.startPairing) {
+        // テレビ側の番号表示は閉じてしまうことがあるので、新しい番号を出してもらう
+        try {
+          await tv.startPairing();
+          error = '番号が違いました。テレビに表示された新しい番号を入力してください。';
+        } catch (e2) {
+          error = e2 instanceof TvError ? e2.message : error;
+        }
+      }
+      setPinStep({ tv, settings: next, busy: false, error });
+    }
+  };
+
+  const cancelPin = () => {
+    setPinStep(null);
+    setResult({ ok: false, text: '登録をキャンセルしました。テレビ画面の表示はしばらくすると消えます。' });
+  };
+
   const isBravia = draft.driver === 'bravia';
 
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
       <ConfirmTvModal info={pending?.info ?? null} onConfirm={confirmRegister} onCancel={cancelRegister} />
+      <PinModal
+        // エラー（番号違い）のたびに作り直して入力欄を空にする
+        key={pinStep ? `pin-open-${pinStep.error ?? ''}` : 'pin-closed'}
+        visible={!!pinStep}
+        model={pinStep?.settings.model}
+        busy={pinStep?.busy ?? false}
+        error={pinStep?.error ?? null}
+        onSubmit={submitPin}
+        onCancel={cancelPin}
+      />
       <Pressable
         onPress={startScan}
         disabled={scan.phase === 'scanning'}
@@ -173,7 +271,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
         <Text style={styles.scanNote}>
           テレビが見つかりませんでした。次を確認してください：{'\n'}
           ・スマホとテレビが同じWi-Fi（同じルーター）につながっている{'\n'}
-          ・テレビの［IPコントロール］が有効（下の「テレビ側の準備」）{'\n'}
+          ・テレビの［遠隔操作］がオン（下の「テレビ側の準備」）{'\n'}
           ・iPhone の場合：設定 → プライバシーとセキュリティ → ローカルネットワーク で Expo Go がオン{'\n'}
           見つからない場合は下でIPアドレスを直接入力できます。
         </Text>
@@ -184,7 +282,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
         </Text>
       )}
       {scan.phase === 'done' && scan.found.length > 0 && (
-        <Text style={styles.scanNote}>選んだら、下で事前共有キーを入力して「接続テストして登録」を押してください。</Text>
+        <Text style={styles.scanNote}>選んだら、下の「接続テストして登録」を押してください。</Text>
       )}
       {scan.phase === 'error' && <Text style={[styles.scanNote, { color: colors.danger }]}>{scan.text}</Text>}
 
@@ -214,17 +312,33 @@ function SettingsForm({ initial }: { initial: Settings }) {
             autoCorrect={false}
             style={styles.input}
           />
-          <Text style={styles.label}>事前共有キー</Text>
-          <TextInput
-            value={draft.psk}
-            onChangeText={(psk) => set({ psk })}
-            placeholder="テレビで設定したキー"
-            placeholderTextColor={colors.sub}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={styles.input}
-          />
+          <Text style={styles.label}>登録方法</Text>
+          <View style={styles.segment}>
+            {AUTHS.map((a) => (
+              <Pressable
+                key={a.kind}
+                onPress={() => set({ auth: a.kind })}
+                style={[styles.segBtn, draft.auth === a.kind && styles.segBtnOn]}
+              >
+                <Text style={[styles.segText, draft.auth === a.kind && styles.segTextOn]}>{a.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {draft.auth === 'psk' && (
+            <>
+              <Text style={styles.label}>事前共有キー</Text>
+              <TextInput
+                value={draft.psk}
+                onChangeText={(psk) => set({ psk })}
+                placeholder="テレビで設定したキー"
+                placeholderTextColor={colors.sub}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.input}
+              />
+            </>
+          )}
         </>
       )}
 
@@ -247,14 +361,20 @@ function SettingsForm({ initial }: { initial: Settings }) {
       {isBravia && (
         <View style={styles.help}>
           <Text style={styles.helpTitle}>テレビ側の準備（最初の1回だけ）</Text>
-          <Text style={styles.helpText}>
-            1. テレビのホームボタン →［設定］→［ブラビア設定］→［IPコントロール］を開く{'\n'}
-            　（機種によっては［ネットワークとインターネット］→［ホームネットワーク］の中）{'\n'}
-            2.［認証］を「事前共有キー」（または「標準と事前共有キー」）にする{'\n'}
-            3.［事前共有キー］を設定し、上の欄にも同じものを入力。1234や誕生日など推測されやすいものは避けてください（同じネットワークの他人に操作されるのを防ぐため）{'\n'}
-            4.［遠隔操作］や［リモートスタート］がある場合はオンにする（待機中から電源を入れるため）{'\n'}
-            5. IPアドレスは［ネットワークとインターネット］の接続中のWi-Fi/有線の詳細で確認
-          </Text>
+          {draft.auth === 'pin' ? (
+            <Text style={styles.helpText}>
+              テレビのホームボタン →［設定］→［ネットワークとインターネット］→［リモートデバイス設定］（機種により［ホームネットワーク］）→［遠隔操作］をオン。{'\n'}
+              あとは「接続テストして登録」を押し、テレビ画面に出る4桁の番号を入力するだけです。
+            </Text>
+          ) : (
+            <Text style={styles.helpText}>
+              1. テレビのホームボタン →［設定］→［ブラビア設定］→［IPコントロール］を開く{'\n'}
+              　（機種によっては［ネットワークとインターネット］→［ホームネットワーク］の中）{'\n'}
+              2.［認証］を「事前共有キー」（または「標準と事前共有キー」）にする{'\n'}
+              3.［事前共有キー］を設定し、上の欄にも同じものを入力。1234や誕生日など推測されやすいものは避けてください{'\n'}
+              4.［遠隔操作］や［リモートスタート］がある場合はオンにする
+            </Text>
+          )}
           <Text style={styles.helpText}>
             ※ スマホとテレビを同じWi-Fiにつないでください。ブラウザ版（Codespacesのプレビュー）からはテレビに接続できません。スマホの
             Expo Go アプリで試してください。

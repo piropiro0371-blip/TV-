@@ -5,7 +5,10 @@ export interface ConfirmTvInfo {
   maker: string;
   model?: string;
   host: string;
-  powerOn: boolean;
+  /** 電源状態（未登録で取得できないときは undefined） */
+  powerOn?: boolean;
+  /** 「はい」の後に起きることの説明 */
+  nextHint?: string;
   /** 直前の検索で複数台見つかっていたか */
   multipleFound: boolean;
 }
@@ -32,7 +35,8 @@ export function ConfirmTvModal({ info, onConfirm, onCancel }: Props) {
                 {info.model ?? '（取得できませんでした）'}
               </Text>
               <Text style={styles.meta}>
-                {info.maker} ／ IPアドレス {info.host} ／ 電源 {info.powerOn ? 'ON' : '待機中'}
+                {info.maker} ／ IPアドレス {info.host}
+                {info.powerOn === undefined ? '' : ` ／ 電源 ${info.powerOn ? 'ON' : '待機中'}`}
               </Text>
             </View>
 
@@ -45,6 +49,8 @@ export function ConfirmTvModal({ info, onConfirm, onCancel }: Props) {
                 ⚠ このWi-Fiには複数のテレビがあります。マンションの共用ネットワークなどでは、他の部屋のテレビが表示されることがあります。
               </Text>
             )}
+
+            {info.nextHint && <Text style={styles.hint}>{info.nextHint}</Text>}
 
             <Pressable onPress={onConfirm} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
               <Text style={styles.primaryText}>はい、このテレビです</Text>
@@ -82,6 +88,7 @@ const styles = StyleSheet.create({
   meta: { color: colors.sub, fontSize: 12 },
   body: { color: colors.sub, fontSize: 13, lineHeight: 20 },
   warn: { color: colors.yellow, fontSize: 13, lineHeight: 20 },
+  hint: { color: colors.text, fontSize: 13, lineHeight: 20 },
   primary: {
     height: 48,
     borderRadius: 10,
