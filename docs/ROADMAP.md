@@ -14,7 +14,10 @@
 - [x] 設定画面（テレビの種類・IP・事前共有キー・接続テスト）
 - [ ] 実機での動作確認（ボタン名が機種で違う場合は `KEY_NAMES` に追加）
 - [ ] 待機中からの電源ON（Wake-on-LAN。UDP 送信にネイティブモジュールが必要 → 開発ビルド）
-- [ ] テレビの自動検出（SSDP。同上）
+- [x] テレビの自動検出と機種名の特定（`src/discovery/`）
+  - スマホの IP（expo-network）から同じ /24 の 253 アドレスに getInterfaceInformation（認証不要）を問い合わせる。Expo Go で動く
+  - 他メーカーは `Probe` 関数を `discovery/scan.ts` の PROBES に追加
+  - 将来：/24 以外のネットワークや高速化のため mDNS（react-native-zeroconf）/ SSDP を検討（ネイティブモジュールのため開発ビルドが必要）
 - [ ] 公開前：Android の平文 HTTP 許可（`expo-build-properties` の usesCleartextTraffic）を設定。iOS は app.json に設定済み（NSAllowsLocalNetworking / ローカルネットワーク利用の説明文）
 
 ### 録画予約について（BRAVIA）

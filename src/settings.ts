@@ -10,6 +10,8 @@ export interface Settings {
   host: string;
   /** テレビで設定した事前共有キー */
   psk: string;
+  /** 機種名（自動検出・接続時に取得。表示用） */
+  model?: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = { driver: 'mock', host: '', psk: '' };

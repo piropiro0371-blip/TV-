@@ -52,6 +52,8 @@ export interface RecordingRequest {
 export interface TvDriver {
   /** 画面表示用の名前 */
   readonly name: string;
+  /** 接続して判明した機種名（わかる場合のみ） */
+  readonly modelName?: string;
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   getStatus(): Promise<TvStatus>;

@@ -1,3 +1,5 @@
+import type { FoundTv } from '@/discovery/types';
+import { fetchWithTimeout } from '@/net';
 import { type ChannelNumber, type RemoteKey, type TvDriver, TvError, type TvStatus } from './TvDriver';
 
 /**
@@ -50,12 +52,42 @@ const KEY_NAMES: Record<RemoteKey, string[]> = {
 };
 
 const TIMEOUT_MS = 5000;
+/** 自動検出で1台あたり待つ時間 */
+const PROBE_TIMEOUT_MS = 1500;
+
+type InterfaceInfo = { productCategory?: string; productName?: string; modelName?: string };
+
+/** 機種情報を取得（認証不要の API）。BRAVIA でなければ null */
+async function getInterfaceInfo(host: string, timeoutMs: number): Promise<InterfaceInfo | null> {
+  try {
+    const res = await fetchWithTimeout(
+      `http://${host}/sony/system`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ method: 'getInterfaceInformation', id: 1, params: [], version: '1.0' }),
+      },
+      timeoutMs,
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as { result?: [InterfaceInfo] };
+    return json.result?.[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 自動検出用: この IP が BRAVIA なら機種情報を返す */
+export async function probeBravia(host: string): Promise<FoundTv | null> {
+  const info = await getInterfaceInfo(host, PROBE_TIMEOUT_MS);
+  if (!info || info.productCategory !== 'tv') return null;
+  return { host, driver: 'bravia', maker: 'ソニー', model: info.modelName || info.productName };
+}
 
 type RpcError = { error: [number, string] };
 type RpcOk<T> = { result: T };
 
 export class BraviaDriver implements TvDriver {
-  readonly name: string;
   private codes = new Map<string, string>();
   private connected = false;
   private irccPath = '/sony/ircc';
@@ -63,12 +95,22 @@ export class BraviaDriver implements TvDriver {
   constructor(
     private readonly host: string,
     private readonly psk: string,
-  ) {
-    this.name = `ソニー BRAVIA（${host}）`;
+    private model?: string,
+  ) {}
+
+  get name() {
+    return `ソニー ${this.model ?? 'BRAVIA'}（${this.host}）`;
+  }
+
+  /** 接続後にわかった機種名（設定に保存する用） */
+  get modelName() {
+    return this.model;
   }
 
   async connect() {
     if (!this.host) throw new TvError('テレビのIPアドレスが設定されていません。「設定」タブで入力してください。');
+    const info = await getInterfaceInfo(this.host, TIMEOUT_MS);
+    if (info?.modelName) this.model = info.modelName;
     // ボタン名と IRCC コードの対応表をテレビから取得（認証不要の API）
     const res = await this.rpc<[unknown, { name: string; value: string }[]]>(
       'system',
@@ -185,10 +227,8 @@ export class BraviaDriver implements TvDriver {
   }
 
   private async request(path: string, init: RequestInit, allowErrorStatus = false): Promise<Response> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(`http://${this.host}${path}`, { ...init, signal: controller.signal });
+      const res = await fetchWithTimeout(`http://${this.host}${path}`, init, TIMEOUT_MS);
       if (!allowErrorStatus && (res.status === 403 || res.status === 401)) throw authError();
       if (!allowErrorStatus && !res.ok) throw new TvError(`テレビとの通信に失敗しました（HTTP ${res.status}）`);
       return res;
@@ -197,8 +237,6 @@ export class BraviaDriver implements TvDriver {
       throw new TvError(
         'テレビに接続できません。IPアドレス、テレビの電源（待機中でも可）、スマホとテレビが同じWi-Fiにあるかを確認してください。',
       );
-    } finally {
-      clearTimeout(timer);
     }
   }
 }

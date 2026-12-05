@@ -12,7 +12,7 @@ import type { Settings } from './settings';
 export function createTvDriver(s: Settings): TvDriver {
   switch (s.driver) {
     case 'bravia':
-      return new BraviaDriver(s.host.trim(), s.psk);
+      return new BraviaDriver(s.host.trim(), s.psk, s.model);
     case 'mock':
     default:
       return new MockTvDriver();

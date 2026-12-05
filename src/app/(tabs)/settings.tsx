@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { discoverTvs } from '@/discovery/discover';
+import type { FoundTv } from '@/discovery/types';
 import { TvError } from '@/drivers/TvDriver';
 import { useServices } from '@/ServicesProvider';
 import type { DriverKind, Settings } from '@/settings';
@@ -12,6 +14,12 @@ const DRIVERS: { kind: DriverKind; label: string }[] = [
 
 type Result = { ok: boolean; text: string } | null;
 
+type ScanState =
+  | { phase: 'idle' }
+  | { phase: 'scanning'; done: number; total: number; found: FoundTv[] }
+  | { phase: 'done'; found: FoundTv[] }
+  | { phase: 'error'; text: string };
+
 export default function SettingsScreen() {
   const { settings, ready } = useServices();
   if (!ready) return <ActivityIndicator style={{ marginTop: 40 }} color={colors.accent} />;
@@ -23,6 +31,36 @@ function SettingsForm({ initial }: { initial: Settings }) {
   const [draft, setDraft] = useState<Settings>(initial);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>(null);
+  const [scan, setScan] = useState<ScanState>({ phase: 'idle' });
+  const cancelled = useRef(false);
+
+  useEffect(
+    () => () => {
+      cancelled.current = true;
+    },
+    [],
+  );
+
+  const choose = (tv: FoundTv) => set({ driver: tv.driver, host: tv.host, model: tv.model });
+
+  const startScan = async () => {
+    cancelled.current = false;
+    setResult(null);
+    setScan({ phase: 'scanning', done: 0, total: 0, found: [] });
+    try {
+      const found = await discoverTvs({
+        onProgress: (done, total) =>
+          setScan((s) => (s.phase === 'scanning' ? { ...s, done, total } : s)),
+        onFound: (tv) => setScan((s) => (s.phase === 'scanning' ? { ...s, found: [...s.found, tv] } : s)),
+        isCancelled: () => cancelled.current,
+      });
+      if (cancelled.current) return;
+      setScan({ phase: 'done', found });
+      if (found.length === 1) choose(found[0]);
+    } catch (e) {
+      setScan({ phase: 'error', text: e instanceof TvError ? e.message : '探索に失敗しました' });
+    }
+  };
 
   const set = (patch: Partial<Settings>) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -37,6 +75,12 @@ function SettingsForm({ initial }: { initial: Settings }) {
       await tv.connect();
       const s = await tv.getStatus();
       await tv.disconnect();
+      if (tv.modelName && tv.modelName !== draft.model) {
+        // 接続してわかった機種名を保存
+        const withModel = { ...draft, model: tv.modelName };
+        setDraft(withModel);
+        await updateSettings(withModel);
+      }
       setResult({ ok: true, text: `接続できました（電源 ${s.powerOn ? 'ON' : '待機中'}）` });
     } catch (e) {
       setResult({ ok: false, text: e instanceof TvError ? e.message : '接続に失敗しました' });
@@ -49,6 +93,53 @@ function SettingsForm({ initial }: { initial: Settings }) {
 
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <Pressable
+        onPress={startScan}
+        disabled={scan.phase === 'scanning'}
+        style={({ pressed }) => [styles.scanBtn, (pressed || scan.phase === 'scanning') && { opacity: 0.7 }]}
+      >
+        {scan.phase === 'scanning' ? (
+          <View style={styles.scanRow}>
+            <ActivityIndicator color={colors.accent} />
+            <Text style={styles.scanText}>
+              テレビを探しています…{scan.total ? ` ${Math.round((scan.done / scan.total) * 100)}%` : ''}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.scanText}>📡 テレビを自動で探す</Text>
+        )}
+      </Pressable>
+
+      {(scan.phase === 'scanning' || scan.phase === 'done') &&
+        scan.found.map((tv) => {
+          const selected = draft.host === tv.host && draft.driver === tv.driver;
+          return (
+            <Pressable key={tv.host} onPress={() => choose(tv)} style={[styles.found, selected && styles.foundOn]}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.foundTitle}>
+                  {tv.maker} {tv.model ?? ''}
+                </Text>
+                <Text style={styles.foundSub}>{tv.host}</Text>
+              </View>
+              <Text style={[styles.foundPick, selected && { color: colors.accent }]}>{selected ? '✓ 選択中' : '選ぶ'}</Text>
+            </Pressable>
+          );
+        })}
+
+      {scan.phase === 'done' && scan.found.length === 0 && (
+        <Text style={styles.scanNote}>
+          テレビが見つかりませんでした。次を確認してください：{'\n'}
+          ・スマホとテレビが同じWi-Fi（同じルーター）につながっている{'\n'}
+          ・テレビの［IPコントロール］が有効（下の「テレビ側の準備」）{'\n'}
+          ・iPhone の場合：設定 → プライバシーとセキュリティ → ローカルネットワーク で Expo Go がオン{'\n'}
+          見つからない場合は下でIPアドレスを直接入力できます。
+        </Text>
+      )}
+      {scan.phase === 'done' && scan.found.length > 1 && (
+        <Text style={styles.scanNote}>操作したいテレビを選んでください。</Text>
+      )}
+      {scan.phase === 'error' && <Text style={[styles.scanNote, { color: colors.danger }]}>{scan.text}</Text>}
+
       <Text style={styles.label}>テレビの種類</Text>
       <View style={styles.segment}>
         {DRIVERS.map((d) => (
@@ -67,7 +158,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
           <Text style={styles.label}>テレビのIPアドレス</Text>
           <TextInput
             value={draft.host}
-            onChangeText={(host) => set({ host })}
+            onChangeText={(host) => set({ host, model: undefined })}
             placeholder="例: 192.168.1.20"
             placeholderTextColor={colors.sub}
             keyboardType="numbers-and-punctuation"
@@ -126,6 +217,31 @@ function SettingsForm({ initial }: { initial: Settings }) {
 
 const styles = StyleSheet.create({
   container: { padding: 16, gap: 8 },
+  scanBtn: {
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.accent,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  scanText: { color: colors.accent, fontWeight: '700', fontSize: 15 },
+  scanNote: { color: colors.sub, fontSize: 13, lineHeight: 20 },
+  found: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 12,
+  },
+  foundOn: { borderColor: colors.accent },
+  foundTitle: { color: colors.text, fontWeight: '600', fontSize: 15 },
+  foundSub: { color: colors.sub, fontSize: 12, marginTop: 2 },
+  foundPick: { color: colors.sub, fontWeight: '600' },
   label: { color: colors.sub, fontSize: 13, marginTop: 8 },
   segment: { flexDirection: 'row', gap: 8 },
   segBtn: {
