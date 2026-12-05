@@ -2,7 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { RecordingRequest } from '@/drivers/TvDriver';
-import { tv } from '@/services';
+import { useServices } from '@/ServicesProvider';
 import { colors } from '@/theme';
 
 type Rec = RecordingRequest & { id: string };
@@ -11,16 +11,21 @@ const fmt = (d: Date) =>
   `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 export default function RecordingsScreen() {
+  const { tv } = useServices();
   const [items, setItems] = useState<Rec[]>([]);
 
   const load = useCallback(() => {
     tv.listRecordings?.().then(setItems);
-  }, []);
+  }, [tv]);
 
   useFocusEffect(load);
 
   if (!tv.listRecordings) {
-    return <Text style={styles.empty}>この機器は録画予約に対応していません</Text>;
+    return (
+      <Text style={styles.empty}>
+        このテレビの録画予約はアプリから一覧できません。{'\n'}テレビ本体の録画予約リストで確認してください。
+      </Text>
+    );
   }
 
   return (
@@ -53,7 +58,7 @@ export default function RecordingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  empty: { color: colors.sub, textAlign: 'center', marginTop: 40 },
+  empty: { color: colors.sub, textAlign: 'center', marginTop: 40, lineHeight: 22, paddingHorizontal: 16 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',

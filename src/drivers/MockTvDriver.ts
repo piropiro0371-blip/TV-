@@ -1,4 +1,4 @@
-import type { RecordingRequest, RemoteKey, TvDriver, TvStatus } from './TvDriver';
+import type { ChannelNumber, RecordingRequest, RemoteKey, TvDriver, TvStatus } from './TvDriver';
 
 /**
  * 実機なしで画面開発するためのダミードライバー。
@@ -24,16 +24,17 @@ export class MockTvDriver implements TvDriver {
 
   async sendKey(key: RemoteKey) {
     const s = this.status;
+    const vol = s.volume ?? 0;
     switch (key) {
       case 'power':
         s.powerOn = !s.powerOn;
         break;
       case 'volumeUp':
-        s.volume = Math.min(100, s.volume + 1);
+        s.volume = Math.min(100, vol + 1);
         s.muted = false;
         break;
       case 'volumeDown':
-        s.volume = Math.max(0, s.volume - 1);
+        s.volume = Math.max(0, vol - 1);
         break;
       case 'mute':
         s.muted = !s.muted;
@@ -45,12 +46,12 @@ export class MockTvDriver implements TvDriver {
         s.channel = String(((Number(s.channel ?? 1) + 10) % 12) + 1);
         break;
       default:
-        if (key.startsWith('num')) s.channel = key.slice(3) === '0' ? '10' : key.slice(3);
+        if (key.startsWith('num')) s.channel = key.slice(3);
     }
   }
 
-  async setChannel(channelId: string) {
-    this.status.channel = channelId;
+  async setChannel(num: ChannelNumber) {
+    this.status.channel = String(num);
   }
 
   async scheduleRecording(req: RecordingRequest) {

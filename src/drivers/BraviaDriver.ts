@@ -1,0 +1,207 @@
+import { type ChannelNumber, type RemoteKey, type TvDriver, TvError, type TvStatus } from './TvDriver';
+
+/**
+ * ソニー BRAVIA（Google TV / Android TV 搭載機）を LAN 経由で操作するドライバー。
+ *
+ * - 電源・音量・状態取得: REST API（JSON-RPC, http://<IP>/sony/<service>）
+ * - ボタン操作: IRCC-IP（赤外線リモコンのコードを HTTP で送る, http://<IP>/sony/ircc）
+ * - 認証: テレビで設定した「事前共有キー」を X-Auth-PSK ヘッダーで送る
+ *
+ * 公開 API に録画予約・番組表取得の機能はないため、scheduleRecording は実装しない。
+ * 代わりに 'guide'（テレビの番組表を開く）と 'rec'（いまの番組を録画）キーを使う。
+ *
+ * 参考: https://pro-bravia.sony.net/develop/integrate/rest-api/spec/
+ */
+
+/** アプリのキー → BRAVIA のリモコンボタン名（getRemoteControllerInfo の name）。先頭から順に探す */
+const KEY_NAMES: Record<RemoteKey, string[]> = {
+  power: ['TvPower', 'Power'],
+  volumeUp: ['VolumeUp'],
+  volumeDown: ['VolumeDown'],
+  mute: ['Mute'],
+  channelUp: ['ChannelUp'],
+  channelDown: ['ChannelDown'],
+  up: ['Up'],
+  down: ['Down'],
+  left: ['Left'],
+  right: ['Right'],
+  ok: ['Confirm', 'DpadCenter'],
+  back: ['Return', 'Back'],
+  home: ['Home'],
+  input: ['Input', 'TvInput'],
+  red: ['Red'],
+  green: ['Green'],
+  blue: ['Blue'],
+  yellow: ['Yellow'],
+  guide: ['EPG', 'GGuide', 'Guide'],
+  rec: ['Rec'],
+  num1: ['Num1'],
+  num2: ['Num2'],
+  num3: ['Num3'],
+  num4: ['Num4'],
+  num5: ['Num5'],
+  num6: ['Num6'],
+  num7: ['Num7'],
+  num8: ['Num8'],
+  num9: ['Num9'],
+  num10: ['Num10', 'Num0'],
+  num11: ['Num11'],
+  num12: ['Num12'],
+};
+
+const TIMEOUT_MS = 5000;
+
+type RpcError = { error: [number, string] };
+type RpcOk<T> = { result: T };
+
+export class BraviaDriver implements TvDriver {
+  readonly name: string;
+  private codes = new Map<string, string>();
+  private connected = false;
+  private irccPath = '/sony/ircc';
+
+  constructor(
+    private readonly host: string,
+    private readonly psk: string,
+  ) {
+    this.name = `ソニー BRAVIA（${host}）`;
+  }
+
+  async connect() {
+    if (!this.host) throw new TvError('テレビのIPアドレスが設定されていません。「設定」タブで入力してください。');
+    // ボタン名と IRCC コードの対応表をテレビから取得（認証不要の API）
+    const res = await this.rpc<[unknown, { name: string; value: string }[]]>(
+      'system',
+      'getRemoteControllerInfo',
+    );
+    this.codes = new Map((res[1] ?? []).map((c) => [c.name, c.value]));
+    // 事前共有キーの確認（認証が必要な API を1回呼ぶ）
+    await this.rpc('system', 'getPowerStatus');
+    this.connected = true;
+  }
+
+  async disconnect() {
+    this.connected = false;
+  }
+
+  async getStatus(): Promise<TvStatus> {
+    if (!this.connected) return { connected: false, powerOn: false };
+    const [power] = await this.rpc<[{ status: string }]>('system', 'getPowerStatus');
+    const status: TvStatus = { connected: true, powerOn: power.status === 'active' };
+    if (!status.powerOn) return status;
+
+    try {
+      const [vols] = await this.rpc<[{ target: string; volume: number; mute: boolean }[]]>(
+        'audio',
+        'getVolumeInformation',
+      );
+      const speaker = vols.find((v) => v.target === 'speaker') ?? vols[0];
+      if (speaker) {
+        status.volume = speaker.volume;
+        status.muted = speaker.mute;
+      }
+    } catch {
+      // 音量が取れない状態（アプリ表示中など）は無視
+    }
+    try {
+      const [playing] = await this.rpc<[{ dispNum?: string; title?: string; programTitle?: string }]>(
+        'avContent',
+        'getPlayingContentInfo',
+      );
+      status.channel = [playing.dispNum, playing.title, playing.programTitle].filter(Boolean).join(' ');
+    } catch {
+      // 放送以外（アプリ・HDMI 入力）を表示中はエラーになるので無視
+    }
+    return status;
+  }
+
+  async sendKey(key: RemoteKey) {
+    if (key === 'power') {
+      // トグルより確実なので、REST API で現在の状態を見てから切り替える
+      const s = await this.getStatus();
+      await this.rpc('system', 'setPowerStatus', [{ status: !s.powerOn }]);
+      return;
+    }
+    const code = KEY_NAMES[key].map((n) => this.codes.get(n)).find(Boolean);
+    if (!code) throw new TvError('このテレビはこのボタンに対応していません。');
+    await this.sendIrcc(code);
+  }
+
+  async setChannel(num: ChannelNumber) {
+    await this.sendKey(`num${num}`);
+  }
+
+  // ---- 通信 ----
+
+  private headers(contentType: string): Record<string, string> {
+    const h: Record<string, string> = { 'Content-Type': contentType };
+    if (this.psk) h['X-Auth-PSK'] = this.psk;
+    return h;
+  }
+
+  private async rpc<T = unknown>(
+    service: string,
+    method: string,
+    params: unknown[] = [],
+    version = '1.0',
+  ): Promise<T> {
+    const res = await this.request(`/sony/${service}`, {
+      method: 'POST',
+      headers: this.headers('application/json'),
+      body: JSON.stringify({ method, id: 1, params, version }),
+    });
+    const json = (await res.json()) as RpcOk<T> | RpcError;
+    if ('error' in json) {
+      const [code, msg] = json.error;
+      if (code === 403 || code === 401) throw authError();
+      throw new TvError(`テレビがエラーを返しました（${code}: ${msg}）`);
+    }
+    return json.result;
+  }
+
+  private async sendIrcc(code: string) {
+    const body =
+      '<?xml version="1.0"?>' +
+      '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">' +
+      '<s:Body><u:X_SendIRCC xmlns:u="urn:schemas-sony-com:service:IRCC:1">' +
+      `<IRCCCode>${code}</IRCCCode>` +
+      '</u:X_SendIRCC></s:Body></s:Envelope>';
+    const init = {
+      method: 'POST',
+      headers: {
+        ...this.headers('text/xml; charset=UTF-8'),
+        SOAPACTION: '"urn:schemas-sony-com:service:IRCC:1#X_SendIRCC"',
+      },
+      body,
+    };
+    let res = await this.request(this.irccPath, init, true);
+    if (res.status === 404 && this.irccPath === '/sony/ircc') {
+      // 古い機種は大文字のパス
+      this.irccPath = '/sony/IRCC';
+      res = await this.request(this.irccPath, init, true);
+    }
+    if (res.status === 403 || res.status === 401) throw authError();
+    if (!res.ok) throw new TvError(`ボタンを送れませんでした（HTTP ${res.status}）`);
+  }
+
+  private async request(path: string, init: RequestInit, allowErrorStatus = false): Promise<Response> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch(`http://${this.host}${path}`, { ...init, signal: controller.signal });
+      if (!allowErrorStatus && (res.status === 403 || res.status === 401)) throw authError();
+      if (!allowErrorStatus && !res.ok) throw new TvError(`テレビとの通信に失敗しました（HTTP ${res.status}）`);
+      return res;
+    } catch (e) {
+      if (e instanceof TvError) throw e;
+      throw new TvError(
+        'テレビに接続できません。IPアドレス、テレビの電源（待機中でも可）、スマホとテレビが同じWi-Fiにあるかを確認してください。',
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
+const authError = () =>
+  new TvError('事前共有キーが違うか、テレビ側でIPコントロールが有効になっていません。');

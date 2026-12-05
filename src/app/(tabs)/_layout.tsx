@@ -31,6 +31,7 @@ export default function TabLayout() {
       <Tabs.Screen name="index" options={{ title: 'リモコン', tabBarIcon: icon('◉') }} />
       <Tabs.Screen name="guide" options={{ title: '番組表', tabBarIcon: icon('▦') }} />
       <Tabs.Screen name="recordings" options={{ title: '録画予約', tabBarIcon: icon('●') }} />
+      <Tabs.Screen name="settings" options={{ title: '設定', tabBarIcon: icon('⚙') }} />
     </Tabs>
   );
 }

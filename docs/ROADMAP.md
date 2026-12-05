@@ -7,7 +7,23 @@
 - [x] リモコン / 番組表 / 録画予約 の画面（モックで動作）
 
 ## フェーズ2：実機のテレビにつなぐ
-対象メーカーを決めて `src/drivers/` にドライバーを追加する。主な候補と接続方式：
+- [x] ソニー BRAVIA ドライバー（`src/drivers/BraviaDriver.ts`）
+  - 電源（setPowerStatus）・音量/状態（getVolumeInformation, getPlayingContentInfo）は REST API
+  - ボタンは IRCC-IP。コードはテレビの getRemoteControllerInfo から取得
+  - 認証は事前共有キー（X-Auth-PSK）。キーは expo-secure-store に保存
+- [x] 設定画面（テレビの種類・IP・事前共有キー・接続テスト）
+- [ ] 実機での動作確認（ボタン名が機種で違う場合は `KEY_NAMES` に追加）
+- [ ] 待機中からの電源ON（Wake-on-LAN。UDP 送信にネイティブモジュールが必要 → 開発ビルド）
+- [ ] テレビの自動検出（SSDP。同上）
+- [ ] 公開前：Android の平文 HTTP 許可（`expo-build-properties` の usesCleartextTraffic）を設定。iOS は app.json に設定済み（NSAllowsLocalNetworking / ローカルネットワーク利用の説明文）
+
+### 録画予約について（BRAVIA）
+BRAVIA の公開 REST API には録画予約・番組表取得の機能がない。現状の対応：
+- リモコン画面の「番組表」でテレビの番組表を開き、アプリをリモコンとして予約する
+- 「録画」で視聴中の番組を録画
+- アプリの番組表から直接予約したい場合の選択肢：録画予約 API を持つ機器（自宅サーバーの EPGStation 等）を `TvDriver` / `EpgProvider` として追加する
+
+他メーカーの主な接続方式（参考）：
 
 | メーカー / OS | 方式 | 備考 |
 | --- | --- | --- |

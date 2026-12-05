@@ -1,11 +1,25 @@
+import { BraviaDriver } from './drivers/BraviaDriver';
 import { MockTvDriver } from './drivers/MockTvDriver';
 import type { TvDriver } from './drivers/TvDriver';
-import { MockEpgProvider } from './epg/MockEpgProvider';
 import type { EpgProvider } from './epg/EpgProvider';
+import { MockEpgProvider } from './epg/MockEpgProvider';
+import type { Settings } from './settings';
 
 /**
- * 使うドライバーをここで切り替える。
- * 実機対応ドライバーを作ったら、ここを差し替える（将来は設定画面から選択）。
+ * 設定に応じて使うドライバーを作る。
+ * 新しいメーカーに対応するときは、ここに分岐を追加する。
  */
-export const tv: TvDriver = new MockTvDriver();
-export const epg: EpgProvider = new MockEpgProvider();
+export function createTvDriver(s: Settings): TvDriver {
+  switch (s.driver) {
+    case 'bravia':
+      return new BraviaDriver(s.host.trim(), s.psk);
+    case 'mock':
+    default:
+      return new MockTvDriver();
+  }
+}
+
+/** 番組表データの取得元（正式なデータ元が決まるまではデモデータ） */
+export function createEpgProvider(): EpgProvider {
+  return new MockEpgProvider();
+}

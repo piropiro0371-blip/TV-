@@ -2,7 +2,26 @@
 
 スマホからテレビを操作し、番組表から録画予約できるアプリ。iOS / Android / Web 対応（Expo + React Native + TypeScript）。
 
-現在は **デモ用のモック** で動作します（実機のテレビにはまだつながりません）。
+対応テレビ：**ソニー BRAVIA（Google TV / Android TV 搭載機）**。テレビがなくても「デモ」モードで動作確認できます。
+
+## 実機のテレビにつなぐ（BRAVIA）
+
+1. テレビで IP コントロールを有効にし、事前共有キーを設定（手順はアプリの「設定」タブに表示）
+2. スマホをテレビと同じ Wi-Fi につなぎ、Codespace で `npm run tunnel` → Expo Go で QR を読み取る
+3. アプリの「設定」タブで「ソニー BRAVIA」を選び、IP アドレスと事前共有キーを入力 →「保存して接続テスト」
+
+> ブラウザ版（Codespaces の Web プレビュー）からはテレビに接続できません。家の LAN 内にあるテレビへはスマホのアプリから直接通信するためです。
+
+### できること／できないこと
+
+| 機能 | 対応 |
+| --- | --- |
+| 電源・音量・十字キー・決定・戻る・ホーム・入力切替・色ボタン | ○ |
+| 1〜12 のチャンネル選局 | ○ |
+| 状態表示（電源・音量・視聴中のチャンネル） | ○ |
+| テレビの番組表を開く／いま見ている番組を録画 | ○（「番組表」「録画」ボタン） |
+| アプリの番組表から録画予約 | ×（BRAVIA の公開 API に予約機能がないため。テレビの番組表で予約） |
+| 番組データの取得 | ×（同上。アプリの番組表は現在デモデータ） |
 
 ## 画面
 
@@ -69,13 +88,16 @@ src/
     (tabs)/recordings.tsx 録画予約
   drivers/             テレビ操作
     TvDriver.ts           共通インターフェース
+    BraviaDriver.ts       ソニー BRAVIA（REST API + IRCC-IP）
     MockTvDriver.ts       デモ用
   epg/                 番組表データ
     EpgProvider.ts        共通インターフェース
     MockEpgProvider.ts    デモ用
-  services.ts          使うドライバーの切り替え
+  services.ts          設定に応じたドライバーの生成
+  settings.ts          設定の保存（事前共有キーは端末の安全な保存領域）
+  ServicesProvider.tsx 画面から useServices() で使う
 ```
 
-実機対応は `TvDriver` / `EpgProvider` を実装したクラスを追加し、`services.ts` で差し替えるだけで画面側は変更不要です。
+他メーカー対応は `TvDriver` を実装したクラスを追加し、`services.ts` と設定画面の選択肢に足すだけで画面側は変更不要です。
 
 ロードマップと公開に向けた注意点は [docs/ROADMAP.md](docs/ROADMAP.md) を参照。

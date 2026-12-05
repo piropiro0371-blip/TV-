@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Channel, Program } from '@/epg/EpgProvider';
-import { epg, tv } from '@/services';
+import { useServices } from '@/ServicesProvider';
 import { colors } from '@/theme';
 
 const HOURS = 6;
@@ -21,7 +21,19 @@ function confirm(title: string, message: string): Promise<boolean> {
   );
 }
 
+function notice(title: string, message: string) {
+  if (Platform.OS === 'web') window.alert(`${title}\n${message}`);
+  else Alert.alert(title, message);
+}
+
 export default function GuideScreen() {
+  const { tvKey } = useServices();
+  // テレビ（設定）が変わったら予約表示をリセットする
+  return <Guide key={tvKey} />;
+}
+
+function Guide() {
+  const { tv, epg } = useServices();
   const [channels, setChannels] = useState<Channel[]>([]);
   const [programs, setPrograms] = useState<Program[]>([]);
   const [reserved, setReserved] = useState<Set<string>>(new Set());
@@ -36,11 +48,14 @@ export default function GuideScreen() {
     const to = new Date(from.getTime() + HOURS * 3600_000);
     epg.getChannels().then(setChannels);
     epg.getPrograms(from, to).then(setPrograms);
-  }, [from]);
+  }, [epg, from]);
 
   const reserve = async (p: Program) => {
     if (!tv.scheduleRecording) {
-      Alert.alert('この機器は録画予約に対応していません');
+      notice(
+        'アプリから直接予約できません',
+        'このテレビはアプリからの録画予約に対応していません。リモコン画面の「番組表」ボタンでテレビの番組表を開いて予約してください。',
+      );
       return;
     }
     const ok = await confirm('録画予約', `${p.title}\n${hhmm(p.start)}〜${hhmm(p.end)}`);
@@ -106,7 +121,11 @@ export default function GuideScreen() {
           </View>
         </View>
       </ScrollView>
-      <Text style={styles.note}>番組をタップすると録画予約できます（現在はデモデータ）</Text>
+      <Text style={styles.note}>
+        {tv.scheduleRecording
+          ? '番組をタップすると録画予約できます（番組データはデモ）'
+          : '番組データはデモです。録画予約はリモコン画面の「番組表」からテレビ側で行ってください'}
+      </Text>
     </ScrollView>
   );
 }

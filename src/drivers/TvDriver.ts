@@ -4,6 +4,8 @@
  * ドライバーを追加していく。画面側はこの interface だけを使う。
  */
 
+export type ChannelNumber = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+
 export type RemoteKey =
   | 'power'
   | 'volumeUp'
@@ -23,13 +25,18 @@ export type RemoteKey =
   | 'green'
   | 'blue'
   | 'yellow'
-  | `num${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
+  /** テレビ本体の番組表を開く */
+  | 'guide'
+  /** いま見ている番組を録画 */
+  | 'rec'
+  | `num${ChannelNumber}`;
 
 export interface TvStatus {
   connected: boolean;
   powerOn: boolean;
-  volume: number;
-  muted: boolean;
+  volume?: number;
+  muted?: boolean;
+  /** 表示用（チャンネル番号や番組名など） */
   channel?: string;
 }
 
@@ -49,10 +56,13 @@ export interface TvDriver {
   disconnect(): Promise<void>;
   getStatus(): Promise<TvStatus>;
   sendKey(key: RemoteKey): Promise<void>;
-  /** チャンネルを直接指定 */
-  setChannel?(channelId: string): Promise<void>;
+  /** リモコン番号（1〜12）で選局 */
+  setChannel?(num: ChannelNumber): Promise<void>;
   /** 録画予約。非対応の機器ではドライバー側で未定義にする */
   scheduleRecording?(req: RecordingRequest): Promise<{ id: string }>;
   listRecordings?(): Promise<(RecordingRequest & { id: string })[]>;
   cancelRecording?(id: string): Promise<void>;
 }
+
+/** 画面にそのまま表示できる日本語メッセージを持つエラー */
+export class TvError extends Error {}

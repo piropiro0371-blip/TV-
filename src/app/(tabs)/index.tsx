@@ -1,7 +1,8 @@
+import { Link } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { RemoteKey, TvStatus } from '@/drivers/TvDriver';
-import { tv } from '@/services';
+import { type ChannelNumber, type RemoteKey, type TvDriver, TvError, type TvStatus } from '@/drivers/TvDriver';
+import { useServices } from '@/ServicesProvider';
 import { colors } from '@/theme';
 
 type BtnProps = {
@@ -28,30 +29,85 @@ function Btn({ k, label, onPress, color, dark }: BtnProps) {
   );
 }
 
-export default function RemoteScreen() {
-  const [status, setStatus] = useState<TvStatus | null>(null);
+const CHANNELS: ChannelNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
-  const refresh = useCallback(async () => setStatus(await tv.getStatus()), []);
+const message = (e: unknown) => (e instanceof TvError ? e.message : '操作に失敗しました');
+
+export default function RemoteScreen() {
+  const { tv, ready, tvKey } = useServices();
+  if (!ready) return null;
+  // テレビ（設定）が変わったら画面ごと作り直して状態をリセットする
+  return <Remote key={tvKey} tv={tv} />;
+}
+
+function Remote({ tv }: { tv: TvDriver }) {
+  const [status, setStatus] = useState<TvStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [connecting, setConnecting] = useState(true);
+
+  const refresh = useCallback(async () => {
+    try {
+      setStatus(await tv.getStatus());
+    } catch (e) {
+      setError(message(e));
+    }
+  }, [tv]);
 
   useEffect(() => {
-    tv.connect().then(refresh);
-  }, [refresh]);
+    let alive = true;
+    tv.connect()
+      .then(async () => {
+        if (alive) await refresh();
+      })
+      .catch((e) => {
+        if (alive) setError(message(e));
+      })
+      .finally(() => {
+        if (alive) setConnecting(false);
+      });
+    return () => {
+      alive = false;
+      tv.disconnect();
+    };
+  }, [tv, refresh]);
 
-  const press = async (key: RemoteKey) => {
-    await tv.sendKey(key);
-    await refresh();
+  const run = async (action: () => Promise<void>) => {
+    setError(null);
+    try {
+      await action();
+      await refresh();
+    } catch (e) {
+      setError(message(e));
+    }
   };
+
+  const press = (key: RemoteKey) => run(() => tv.sendKey(key));
+
+  const statusLine = connecting
+    ? '接続しています…'
+    : status?.connected
+      ? `接続中 ／ 電源 ${status.powerOn ? 'ON' : 'OFF'}`
+      : '未接続';
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <View style={styles.statusCard}>
         <Text style={styles.statusTitle}>{tv.name}</Text>
-        <Text style={styles.statusLine}>
-          {status?.connected ? '接続中' : '接続しています…'} ／ 電源 {status?.powerOn ? 'ON' : 'OFF'}
-        </Text>
-        <Text style={styles.statusLine}>
-          CH {status?.channel ?? '-'} ／ 音量 {status?.muted ? 'ミュート' : status?.volume ?? '-'}
-        </Text>
+        <Text style={styles.statusLine}>{statusLine}</Text>
+        {status?.powerOn && (
+          <Text style={styles.statusLine}>
+            {status.channel ? `${status.channel} ／ ` : ''}音量{' '}
+            {status.muted ? 'ミュート' : (status.volume ?? '-')}
+          </Text>
+        )}
+        {error && (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{error}</Text>
+            <Link href="/settings" style={styles.errorLink}>
+              設定を確認する ›
+            </Link>
+          </View>
+        )}
       </View>
 
       <View style={styles.row}>
@@ -61,14 +117,11 @@ export default function RemoteScreen() {
       </View>
 
       <View style={styles.grid}>
-        {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((n) => (
+        {CHANNELS.map((n) => (
           <Pressable
             key={n}
             accessibilityLabel={`チャンネル${n}`}
-            onPress={async () => {
-              await tv.setChannel?.(n);
-              await refresh();
-            }}
+            onPress={() => run(async () => (tv.setChannel ? tv.setChannel(n) : tv.sendKey(`num${n}`)))}
             style={({ pressed }) => [styles.btn, styles.numBtn, pressed && { opacity: 0.6 }]}
           >
             <Text style={styles.btnText}>{n}</Text>
@@ -107,6 +160,11 @@ export default function RemoteScreen() {
       </View>
 
       <View style={styles.row}>
+        <Btn onPress={press} k="guide" label="番組表" />
+        <Btn onPress={press} k="rec" label="● 録画" color={colors.red} />
+      </View>
+
+      <View style={styles.row}>
         <Btn onPress={press} k="blue" label="青" color={colors.blue} />
         <Btn onPress={press} k="red" label="赤" color={colors.red} />
         <Btn onPress={press} k="green" label="緑" color={colors.green} />
@@ -121,6 +179,9 @@ const styles = StyleSheet.create({
   statusCard: { backgroundColor: colors.surface, borderRadius: 12, padding: 14, gap: 4 },
   statusTitle: { color: colors.text, fontSize: 16, fontWeight: '600' },
   statusLine: { color: colors.sub, fontSize: 13 },
+  errorBox: { marginTop: 6, gap: 4 },
+  errorText: { color: colors.danger, fontSize: 13 },
+  errorLink: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   row: { flexDirection: 'row', gap: 8 },
   col: { flex: 1, gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
