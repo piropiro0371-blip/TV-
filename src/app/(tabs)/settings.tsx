@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { type ConfirmTvInfo, ConfirmTvModal } from '@/components/ConfirmTvModal';
 import { discoverTvs } from '@/discovery/discover';
 import type { FoundTv } from '@/discovery/types';
 import { TvError } from '@/drivers/TvDriver';
+import { createTvDriver } from '@/services';
 import { useServices } from '@/ServicesProvider';
 import type { DriverKind, Settings } from '@/settings';
 import { colors } from '@/theme';
+
+const MAKER: Record<DriverKind, string> = { bravia: 'ソニー', mock: 'デモ' };
 
 const DRIVERS: { kind: DriverKind; label: string }[] = [
   { kind: 'bravia', label: 'ソニー BRAVIA' },
@@ -27,11 +31,13 @@ export default function SettingsScreen() {
 }
 
 function SettingsForm({ initial }: { initial: Settings }) {
-  const { updateSettings } = useServices();
+  const { updateSettings, settings: saved } = useServices();
   const [draft, setDraft] = useState<Settings>(initial);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>(null);
   const [scan, setScan] = useState<ScanState>({ phase: 'idle' });
+  /** 登録前の確認待ち（確認画面に出す情報と、確認後に保存する設定） */
+  const [pending, setPending] = useState<{ info: ConfirmTvInfo; settings: Settings } | null>(null);
   const cancelled = useRef(false);
 
   useEffect(
@@ -67,20 +73,39 @@ function SettingsForm({ initial }: { initial: Settings }) {
     setResult(null);
   };
 
+  /**
+   * 登録の流れ：
+   * 1. 保存せずに接続テストして機種名を取得
+   * 2. 新しいテレビ（IPか機種名が前回と違う）なら確認画面で機種名を見せる
+   * 3. 「はい」で初めて保存する
+   */
   const saveAndTest = async () => {
     setBusy(true);
     setResult(null);
     try {
-      const tv = await updateSettings(draft);
+      const tv = createTvDriver(draft);
       await tv.connect();
       const s = await tv.getStatus();
       await tv.disconnect();
-      if (tv.modelName && tv.modelName !== draft.model) {
-        // 接続してわかった機種名を保存
-        const withModel = { ...draft, model: tv.modelName };
-        setDraft(withModel);
-        await updateSettings(withModel);
+      const next: Settings = { ...draft, model: tv.modelName ?? draft.model };
+      const isNewTv =
+        next.driver !== 'mock' &&
+        (next.driver !== saved.driver || next.host.trim() !== saved.host.trim() || next.model !== saved.model);
+      if (isNewTv) {
+        setPending({
+          settings: next,
+          info: {
+            maker: MAKER[next.driver],
+            model: next.model,
+            host: next.host.trim(),
+            powerOn: s.powerOn,
+            multipleFound: scan.phase === 'done' && scan.found.length > 1,
+          },
+        });
+        return;
       }
+      await updateSettings(next);
+      setDraft(next);
       setResult({ ok: true, text: `接続できました（電源 ${s.powerOn ? 'ON' : '待機中'}）` });
     } catch (e) {
       setResult({ ok: false, text: e instanceof TvError ? e.message : '接続に失敗しました' });
@@ -89,10 +114,28 @@ function SettingsForm({ initial }: { initial: Settings }) {
     }
   };
 
+  const confirmRegister = async () => {
+    if (!pending) return;
+    const { settings: next, info } = pending;
+    setPending(null);
+    await updateSettings(next);
+    setDraft(next);
+    setResult({ ok: true, text: `${info.maker} ${info.model ?? ''} を登録しました` });
+  };
+
+  const cancelRegister = () => {
+    setPending(null);
+    setResult({
+      ok: false,
+      text: '登録しませんでした。一覧から別のテレビを選ぶか、IPアドレスを確認してください。',
+    });
+  };
+
   const isBravia = draft.driver === 'bravia';
 
   return (
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+      <ConfirmTvModal info={pending?.info ?? null} onConfirm={confirmRegister} onCancel={cancelRegister} />
       <Pressable
         onPress={startScan}
         disabled={scan.phase === 'scanning'}
@@ -136,7 +179,12 @@ function SettingsForm({ initial }: { initial: Settings }) {
         </Text>
       )}
       {scan.phase === 'done' && scan.found.length > 1 && (
-        <Text style={styles.scanNote}>操作したいテレビを選んでください。</Text>
+        <Text style={styles.scanNote}>
+          複数のテレビが見つかりました。マンションの共用ネットワークなどでは他の部屋のテレビが表示されることがあります。機種名を見て、お手元のテレビを選んでください。
+        </Text>
+      )}
+      {scan.phase === 'done' && scan.found.length > 0 && (
+        <Text style={styles.scanNote}>選んだら、下で事前共有キーを入力して「接続テストして登録」を押してください。</Text>
       )}
       {scan.phase === 'error' && <Text style={[styles.scanNote, { color: colors.danger }]}>{scan.text}</Text>}
 
@@ -188,7 +236,9 @@ function SettingsForm({ initial }: { initial: Settings }) {
         {busy ? (
           <ActivityIndicator color={colors.text} />
         ) : (
-          <Text style={styles.primaryText}>保存して接続テスト</Text>
+          <Text style={styles.primaryText}>
+            {isBravia ? '接続テストして登録' : '保存'}
+          </Text>
         )}
       </Pressable>
 
@@ -201,7 +251,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
             1. テレビのホームボタン →［設定］→［ブラビア設定］→［IPコントロール］を開く{'\n'}
             　（機種によっては［ネットワークとインターネット］→［ホームネットワーク］の中）{'\n'}
             2.［認証］を「事前共有キー」（または「標準と事前共有キー」）にする{'\n'}
-            3.［事前共有キー］に好きな文字列（例: 1234）を設定し、上の欄にも同じものを入力{'\n'}
+            3.［事前共有キー］を設定し、上の欄にも同じものを入力。1234や誕生日など推測されやすいものは避けてください（同じネットワークの他人に操作されるのを防ぐため）{'\n'}
             4.［遠隔操作］や［リモートスタート］がある場合はオンにする（待機中から電源を入れるため）{'\n'}
             5. IPアドレスは［ネットワークとインターネット］の接続中のWi-Fi/有線の詳細で確認
           </Text>
