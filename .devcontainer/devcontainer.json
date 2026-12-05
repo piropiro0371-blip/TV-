@@ -7,11 +7,16 @@
     "ghcr.io/devcontainers/features/github-cli:1": {}
   },
   "postCreateCommand": "npm ci",
-  // Codespace の起動時・接続時に Web プレビューを自動起動（起動済みなら何もしない）
-  "postStartCommand": "bash scripts/start-web.sh",
-  "postAttachCommand": "bash scripts/start-web.sh",
-  "forwardPorts": [8081],
+  // Codespace の起動時・接続時に、最新コードの取り込みと開発サーバー（スマホ用トンネル付き）を自動起動
+  //（起動済みなら何もしない）
+  "postStartCommand": "bash scripts/start-dev.sh",
+  "postAttachCommand": "bash scripts/start-dev.sh",
+  "forwardPorts": [8082, 8081],
   "portsAttributes": {
+    "8082": {
+      "label": "スマホで開く（Expo Go のリンク）",
+      "onAutoForward": "notify"
+    },
     "8081": {
       "label": "Expo (Web プレビュー / Metro)",
       "onAutoForward": "notify"
