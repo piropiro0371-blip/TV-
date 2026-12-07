@@ -61,6 +61,13 @@ describe('事前共有キー', () => {
 describe('PIN 登録', () => {
   const id = `tvremote:test-${Date.now()}`;
 
+  it('登録前の確認（identify）ではテレビに番号を出さない', async () => {
+    const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: `tvremote:identify-${Date.now()}` });
+    assert.deepEqual(await d.identify(), { model: 'KJ-55X85K' });
+    assert.equal(tv.state.pinShownFor, null);
+    await assert.rejects(new BraviaDriver('127.0.0.1:9', { kind: 'pin', clientId: 'x' }).identify(), /接続できません/);
+  });
+
   it('未登録なら NeedsPairingError（機種名は取れている）', async () => {
     const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: id });
     await assert.rejects(d.connect(), NeedsPairingError);
@@ -89,5 +96,30 @@ describe('PIN 登録', () => {
   it('別のスマホは別に登録が必要', async () => {
     const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: 'tvremote:other' });
     await assert.rejects(d.connect(), NeedsPairingError);
+  });
+});
+
+describe('PIN 登録（iOS: 401 の応答が返らない場合）', () => {
+  let ios: FakeBravia;
+  before(async () => {
+    ios = await startFakeBravia({ hang401: true });
+  });
+  after(() => ios.close());
+  const id = `tvremote:ios-${Date.now()}`;
+
+  it('時間切れでも PIN 表示・番号違いとして扱い、正しい番号で登録できる', async () => {
+    const d = new BraviaDriver(ios.host, { kind: 'pin', clientId: id });
+    await assert.rejects(d.connect(), NeedsPairingError);
+    assert.equal(await d.startPairing(), 'pinShown');
+    await assert.rejects(d.completePairing('0000'), WrongPinError);
+    await d.startPairing();
+    await d.completePairing('4321');
+    await d.connect();
+    assert.equal((await d.getStatus()).connected, true);
+  });
+
+  it('テレビ自体に届かないときは「接続できません」のまま', async () => {
+    const d = new BraviaDriver('127.0.0.1:9', { kind: 'pin', clientId: id });
+    await assert.rejects(d.connect(), /接続できません/);
   });
 });

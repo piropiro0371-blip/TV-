@@ -5,7 +5,7 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 
 ## 1. 前提（オーナーの環境と希望）
 
-- テレビ：**ソニー BRAVIA（Google TV 搭載）**。機種名は未確認（自動検出で取れる）
+- テレビ：**ソニー BRAVIA KJ-49X8500C**（2015年の Android TV。IP 192.168.0.32、REST API interfaceVersion 3.9.0）
 - 録画：**テレビ本体（外付け HDD）**。レコーダーはなし
 - やりたいこと：スマホで番組表から予約、リモコン操作、ほか色々。**最終的にストア公開**
 - 開発：外出先からも開発したい（スマホから Codespaces）。今後は家の PC の Claude Code が中心
@@ -16,15 +16,15 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 
 | 機能 | 状態 | 場所 |
 | --- | --- | --- |
-| リモコン画面（電源・音量・十字・1〜12ch・色・番組表・録画） | 実装済み・実機未確認 | `src/app/(tabs)/index.tsx` |
-| BRAVIA ドライバー（REST API + IRCC-IP） | 実装済み・実機未確認 | `src/drivers/BraviaDriver.ts` |
-| PIN 登録（テレビ画面の4桁）＋事前共有キー | 実装済み・実機未確認 | 同上、`src/components/PinModal.tsx` |
-| Wi-Fi 内のテレビ自動検出＋機種名特定 | 実装済み・実機未確認 | `src/discovery/` |
-| 登録前の機種名確認ステップ | 実装済み | `src/components/ConfirmTvModal.tsx` |
+| リモコン画面（電源・音量・十字・1〜12ch・色・番組表・録画） | **実機 OK**（iPhone + Expo Go、2026-12-07） | `src/app/(tabs)/index.tsx` |
+| BRAVIA ドライバー（REST API + IRCC-IP） | **実機 OK**（http のまま。HTTPS 不要） | `src/drivers/BraviaDriver.ts` |
+| PIN 登録（テレビ画面の4桁）＋事前共有キー | PIN は**実機 OK**（iOS 向けの回避策あり、3章）。事前共有キーは未確認 | 同上、`src/components/PinModal.tsx` |
+| Wi-Fi 内のテレビ自動検出＋機種名特定 | **実機 OK**（PC の tv:probe・iPhone とも） | `src/discovery/` |
+| 登録前の機種名確認ステップ（確認前はテレビに番号を出さない） | 実装済み | `src/components/ConfirmTvModal.tsx` |
 | 設定の保存（秘密情報は SecureStore） | 実装済み | `src/settings.ts` |
 | 番組表・録画予約画面 | **デモデータ**。BRAVIA では予約不可の案内を表示 | `src/app/(tabs)/guide.tsx` 他 |
 | Codespaces 自動起動（最新取り込み・ngrok トンネル・スマホで開くページ） | 実装済み・**トンネルは未確認** | `scripts/start-dev.sh`, `scripts/status-server.mjs` |
-| 仮の BRAVIA とテスト（18件） | `npm test` | `dev/fake-bravia.mjs`, `tests/` |
+| 仮の BRAVIA とテスト（21件） | `npm test` | `dev/fake-bravia.mjs`, `tests/` |
 
 ## 3. 調査で分かったこと・判断の理由
 
@@ -50,25 +50,53 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 ### 注意: 新しい機種の仕様変更
 - EU 向けの 2025年8月以降の機種は RED-DA 対応で **HTTPS 必須**、認証設定も変わったという報告あり
   （https://community.home-assistant.io/t/unable-to-add-bravia-k-55s30-to-bravia-tv-integration/919669 ）
-- 日本モデルで同様の変更があるかは未確認。実機でつながらなければ最初に疑う
+- 日本モデルで同様の変更があるかは未確認。実機でつながらなければ最初に疑う（KJ-49X8500C は http で動いた）
+
+### iOS で PIN 登録が「接続できません」になる問題（実機で判明・回避済み）
+- 未登録時の actRegister にテレビは 0.2 秒で `401` + `WWW-Authenticate: Basic realm="Private Page"` を返し、画面に PIN を出す
+  （PC から確認。本文は `{"error":[401,"Unauthorized"]}`）
+- ところが iPhone（Expo Go、SDK 58 の expo/fetch）ではこの応答が JS に返らず、タイムアウトまで止まる。
+  Basic 認証のチャレンジを iOS の URLSession（＋開発時のネットワーク監視）が処理するためと思われる。開発ビルド・本番でも起きるかは未確認
+- 回避: actRegister が時間切れで、かつ認証不要の getInterfaceInformation は返る → 401 とみなす
+  （PIN なし→「PIN 表示」、PIN あり→「番号違い」）。待ち時間は 3 秒（`REGISTER_TIMEOUT_MS`）。
+  テストは仮テレビの `hang401` オプションで再現
+- 正しい PIN のときは 200 が返るので普通に登録でき、クッキーも（ネイティブのクッキー保存で）効いている
+- 開発中は通信失敗の元の理由を `[BRAVIA]` 付きで Metro のログに出す
+
+### 登録前の確認でテレビに番号を出さない
+- 以前は「接続テスト」で actRegister を送っていたため、確認画面の「はい」より先にテレビに PIN が出ていた
+- `TvDriver.identify()`（認証なし・副作用なし。BRAVIA は getInterfaceInformation）で機種名だけ取って確認画面を出し、
+  「はい」で startPairing するように変更。前回と同じテレビなら従来どおり connect
 
 ### Expo / 開発環境
 - Expo SDK 58。`npx expo install` はこの環境では api.expo.dev に届かず失敗したため、
   `node_modules/expo/bundledNativeModules.json` のバージョンを見て npm で入れた（家の PC では `npx expo install` を使う）
+- **SDK 58 の Expo Go は Expo アカウントへのログインが必要**（PC は `npx expo login`、Expo Go も同じアカウント）。
+  オーナーは Google で作ったアカウント（`tv-remote-dev`）。Expo Go のログイン画面には Google ボタンがないが、
+  「New to Expo? Sign up」→ ウェブ画面の「Sign in」→ Google で既存アカウントに入れた
+- Expo Go のホームに開発サーバーが自動で出ないときは、QR か Safari で `exp://<PCのIP>:<ポート>` を開く
 - SDK 58 の `--tunnel`（Expo 独自トンネル）は **Expo アカウントへのログインが必要** → ログイン不要の `--tunnel ngrok`（`@expo/ngrok`）を使用
 - Codespaces 上ではスマホのカメラで QR が読めない（同じスマホで見ている）ので、タップで開ける `exp://` リンクのページ（ポート 8082）を用意
 - ブラウザ版（Web プレビュー）からはテレビに接続できない（LAN 外・CORS）。実機確認は Expo Go か開発ビルドで
 
 ## 4. 実機で未確認のこと（家の PC で最初にやる）
 
-- [ ] `npm run tv:probe` でテレビが見つかるか、機種名が取れるか
-- [ ] `npm run tv:probe -- <IP>` でボタン名を照合し、足りないものを `KEY_NAMES` に追加
-- [ ] `npm run tv:probe -- <IP> --pair --key mute` で PIN 登録・クッキー更新・ボタン送信が動くか
-  - 未登録時の actRegister が本当に 401 か、［遠隔操作］オフ時に何が返るか（`remoteControlOffError` の条件を調整）
-  - React Native で `Set-Cookie` が読めるか（読めなくてもネイティブのクッキー保存で動く想定）
-- [ ] HTTPS が必須の機種でないか（http で応答がなければ要調査）
-- [ ] Expo Go（同じ Wi-Fi）で、自動検出 → 機種名確認 → PIN → リモコン操作 の一連の流れ
-- [ ] iPhone のローカルネットワーク許可ダイアログが出るか
+2026-12-07 に確認したもの:
+- [x] `npm run tv:probe` でテレビが見つかるか、機種名が取れるか → KJ-49X8500C
+- [x] `npm run tv:probe -- <IP>` でボタン名を照合 → ボタン 117 個、アプリのボタンはすべてあり（`KEY_NAMES` 変更不要）
+- [x] 未登録時の actRegister が 401 か → 401（PC から確認）
+- [x] HTTPS が必須の機種でないか → http で動く
+- [x] Expo Go（iPhone・同じ Wi-Fi）で、自動検出 → 機種名確認 → PIN → リモコン操作 → 試したボタンはすべて OK（iOS の回避策込み）
+
+まだのもの:
+- [ ] ［遠隔操作］オフ時に actRegister が何を返すか（`remoteControlOffError` の条件を調整）
+- [ ] React Native で `Set-Cookie` が読めるか（読めなくてもネイティブのクッキー保存で動くことは確認済み）
+- [ ] 数週間後、クッキー失効後に PIN なしで再接続できるか
+- [ ] identify 対応後、確認画面の「はい」を押してから PIN が出ること（コード・テストは対応済み）
+- [ ] 待機中からの電源 ON（Wake-on-LAN なしで `setPowerStatus` が効くか）
+- [ ] iPhone のローカルネットワーク許可ダイアログが出るか（Expo Go では Expo Go 自身の許可になる）
+- [ ] 開発ビルド・本番で iOS の 401 が普通に受け取れるか（受け取れても回避策は害なし）
+- [ ] Android 実機
 - [ ] Codespaces の ngrok トンネルと「スマホで開く」ページ（この環境からは ngrok に届かず未確認）
 
 ## 5. 次の作業候補（優先順）

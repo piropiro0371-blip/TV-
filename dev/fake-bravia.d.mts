@@ -19,4 +19,5 @@ export function startFakeBravia(opts?: {
   lenient?: boolean;
   model?: string;
   cors?: boolean;
+  hang401?: boolean;
 }): Promise<FakeBravia>;

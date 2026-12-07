@@ -1,5 +1,5 @@
 import type { FoundTv } from '@/discovery/types';
-import { fetchWithTimeout } from '@/net';
+import { FetchTimeoutError, fetchWithTimeout } from '@/net';
 import {
   type ChannelNumber,
   NeedsPairingError,
@@ -66,6 +66,8 @@ export const KEY_NAMES: Record<RemoteKey, string[]> = {
 const TIMEOUT_MS = 5000;
 /** 自動検出で1台あたり待つ時間 */
 const PROBE_TIMEOUT_MS = 1500;
+/** 登録（actRegister）を待つ時間。iOS では未登録時に応答が返らないため、短めにして待ち時間を減らす */
+const REGISTER_TIMEOUT_MS = 3000;
 
 type InterfaceInfo = { productCategory?: string; productName?: string; modelName?: string };
 
@@ -129,9 +131,16 @@ async function actRegister(host: string, clientId: string, pin?: string) {
           ],
         }),
       },
-      TIMEOUT_MS,
+      REGISTER_TIMEOUT_MS,
     );
-  } catch {
+  } catch (e) {
+    logNetError('actRegister', e);
+    // iOS（少なくとも Expo Go）では、テレビの 401 + WWW-Authenticate: Basic を受け取ると
+    // 通信が止まったまま応答が返らない（2026-12 実機 KJ-49X8500C で確認。テレビには PIN が出ている）。
+    // テレビ自体は応答している（認証不要の API が通る）なら、401 が返ったものとして扱う。
+    if (e instanceof FetchTimeoutError && (await getInterfaceInfo(host, PROBE_TIMEOUT_MS))) {
+      return { status: 401, ok: false, rpcError: undefined, cookie: undefined };
+    }
     throw unreachableError();
   }
   // クッキーは RN のネイティブ側にも保存されるが、読めた場合は明示的にも送る
@@ -163,6 +172,14 @@ export class BraviaDriver implements TvDriver {
   /** 接続後にわかった機種名（設定に保存する用） */
   get modelName() {
     return this.model;
+  }
+
+  async identify() {
+    if (!this.host) throw new TvError('テレビのIPアドレスが設定されていません。「設定」タブで入力してください。');
+    const info = await getInterfaceInfo(this.host, TIMEOUT_MS);
+    if (!info) throw unreachableError();
+    if (info.modelName) this.model = info.modelName;
+    return { model: this.model };
   }
 
   async connect() {
@@ -336,6 +353,7 @@ export class BraviaDriver implements TvDriver {
       return res;
     } catch (e) {
       if (e instanceof TvError) throw e;
+      logNetError(path, e);
       throw unreachableError();
     }
   }
@@ -345,6 +363,11 @@ export class BraviaDriver implements TvDriver {
       ? new NeedsPairingError('テレビへの登録が切れています。「設定」タブで登録し直してください。')
       : new TvError('事前共有キーが違うか、テレビ側でIPコントロールが有効になっていません。');
   }
+}
+
+/** 通信失敗の元の理由を開発中だけログに出す（画面には分かりやすい文言だけを出すため） */
+function logNetError(where: string, e: unknown) {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) console.warn(`[BRAVIA] ${where} の通信に失敗:`, e);
 }
 
 const unreachableError = () =>

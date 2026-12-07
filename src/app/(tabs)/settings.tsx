@@ -116,8 +116,9 @@ function SettingsForm({ initial }: { initial: Settings }) {
 
   /**
    * 登録の流れ：
-   * 1. 保存せずに接続テストして機種名を取得
-   * 2. 新しいテレビ（IPか機種名が前回と違う）または未登録なら、確認画面で機種名を見せる
+   * 1. 新しいテレビ（IPか機種名が前回と違う）なら、テレビ画面に何も出さずに機種名だけ取得して確認画面を出す
+   *    （「はい」を押す前にテレビに番号が出ないように。識別できないドライバーは接続テストで代用）
+   * 2. 前回と同じテレビなら接続テスト。登録が切れていれば確認画面へ
    * 3. 番号で登録する場合は、テレビ画面に出た4桁の番号を入力
    * 4. 最後に保存する
    */
@@ -126,6 +127,26 @@ function SettingsForm({ initial }: { initial: Settings }) {
     setResult(null);
     const tv = createTvDriver(draft);
     try {
+      const differs = (model?: string) =>
+        draft.driver !== 'mock' &&
+        (draft.driver !== saved.driver || draft.host.trim() !== saved.host.trim() || model !== saved.model);
+      if (tv.identify && differs(draft.model)) {
+        const { model } = await tv.identify();
+        const next: Settings = { ...draft, model: model ?? draft.model };
+        if (differs(next.model)) {
+          setPending({
+            settings: next,
+            tv,
+            needsPin: !!tv.startPairing,
+            info: confirmInfo(
+              next,
+              undefined,
+              draft.auth === 'pin' ? '「はい」を押すと、テレビ画面に4桁の番号が表示されます。' : undefined,
+            ),
+          });
+          return;
+        }
+      }
       await tv.connect();
       const s = await tv.getStatus();
       await tv.disconnect();

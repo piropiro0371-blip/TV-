@@ -54,6 +54,11 @@ export interface TvDriver {
   readonly name: string;
   /** 接続して判明した機種名（わかる場合のみ） */
   readonly modelName?: string;
+  /**
+   * 認証なし・テレビ画面に何も出さずに、つながるか確かめて機種名を返す（登録前の確認用）。
+   * 対応機器のみ。つながらなければ TvError
+   */
+  identify?(): Promise<{ model?: string }>;
   connect(): Promise<void>;
   disconnect(): Promise<void>;
   getStatus(): Promise<TvStatus>;

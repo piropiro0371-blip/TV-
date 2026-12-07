@@ -29,10 +29,11 @@ const CODES = [
 ].map(([name, value]) => ({ name, value }));
 
 /**
- * @param {{ port?: number, psk?: string, pin?: string, lenient?: boolean, model?: string, cors?: boolean }} [opts]
+ * @param {{ port?: number, psk?: string, pin?: string, lenient?: boolean, model?: string, cors?: boolean, hang401?: boolean }} [opts]
+ *   hang401: actRegister の 401 を返さず黙る（iOS で 401 の応答が受け取れない状態の再現）
  */
 export function startFakeBravia(opts = {}) {
-  const { port = 0, psk = '1234', pin = '4321', lenient = false, model = 'KJ-55X85K', cors = false } = opts;
+  const { port = 0, psk = '1234', pin = '4321', lenient = false, model = 'KJ-55X85K', cors = false, hang401 = false } = opts;
   const state = {
     power: false,
     volume: 15,
@@ -103,11 +104,13 @@ export function startFakeBravia(opts = {}) {
             state.pinShownFor = null;
             return send({ result: [] }, setCookie());
           }
+          if (hang401) return;
           res.writeHead(401);
           return res.end();
         }
         if (state.registered.has(id)) return send({ result: [] }, setCookie());
         state.pinShownFor = id; // テレビ画面に PIN が出た状態
+        if (hang401) return;
         res.writeHead(401);
         return res.end();
       }
@@ -144,7 +147,10 @@ export function startFakeBravia(opts = {}) {
       resolve({
         host: `127.0.0.1:${actual}`,
         state,
-        close: () => new Promise((r) => server.close(r)),
+        close: () => new Promise((r) => {
+          server.close(r);
+          server.closeAllConnections();
+        }),
       });
     });
   });
