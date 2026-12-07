@@ -19,5 +19,7 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint
+      - name: テスト
+        run: npm test
       - name: Web ビルド
         run: npm run build:web

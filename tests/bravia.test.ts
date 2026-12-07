@@ -1,0 +1,93 @@
+/// <reference types="node" />
+import assert from 'node:assert/strict';
+import { after, before, describe, it } from 'node:test';
+import { type FakeBravia, startFakeBravia } from '../dev/fake-bravia.mjs';
+import { BraviaDriver } from '@/drivers/BraviaDriver';
+import { NeedsPairingError, type TvDriver, WrongPinError } from '@/drivers/TvDriver';
+
+let tv: FakeBravia;
+before(async () => {
+  tv = await startFakeBravia();
+});
+after(() => tv.close());
+
+describe('事前共有キー', () => {
+  it('キーが違うとエラー', async () => {
+    const d = new BraviaDriver(tv.host, { kind: 'psk', psk: 'wrong' });
+    await assert.rejects(d.connect(), /事前共有キー/);
+  });
+
+  it('つながらない IP はわかりやすいエラー', async () => {
+    const d = new BraviaDriver('127.0.0.1:9', { kind: 'psk', psk: '1234' });
+    await assert.rejects(d.connect(), /接続できません/);
+  });
+
+  it('電源・音量・状態・ボタン', async () => {
+    const d = new BraviaDriver(tv.host, { kind: 'psk', psk: '1234' });
+    await d.connect();
+    assert.equal(d.modelName, 'KJ-55X85K');
+    assert.equal(d.name, `ソニー KJ-55X85K（${tv.host}）`);
+
+    let s = await d.getStatus();
+    assert.equal(s.powerOn, false);
+    await d.sendKey('power');
+    s = await d.getStatus();
+    assert.equal(s.powerOn, true);
+    assert.equal(s.channel, '011 テストTV 夕方のニュース');
+
+    const before = s.volume ?? 0;
+    await d.sendKey('volumeUp');
+    assert.equal((await d.getStatus()).volume, before + 1);
+
+    await d.sendKey('ok');
+    await d.setChannel(12);
+    await d.sendKey('guide');
+    await d.sendKey('rec');
+    assert.deepEqual(tv.state.keys.slice(-4), ['Confirm', 'Num12', 'EPG', 'Rec']);
+  });
+
+  it('テレビにないボタンはエラー', async () => {
+    const d = new BraviaDriver(tv.host, { kind: 'psk', psk: '1234' });
+    await d.connect();
+    await assert.rejects(d.sendKey('yellow'), /対応していません/);
+  });
+
+  it('アプリからの録画予約は非対応（API にないため）', () => {
+    const d: TvDriver = new BraviaDriver(tv.host, { kind: 'psk', psk: '1234' });
+    assert.equal(d.scheduleRecording, undefined);
+  });
+});
+
+describe('PIN 登録', () => {
+  const id = `tvremote:test-${Date.now()}`;
+
+  it('未登録なら NeedsPairingError（機種名は取れている）', async () => {
+    const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: id });
+    await assert.rejects(d.connect(), NeedsPairingError);
+    assert.equal(d.modelName, 'KJ-55X85K');
+  });
+
+  it('番号違い → WrongPinError、正しい番号で登録', async () => {
+    const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: id });
+    assert.equal(await d.startPairing(), 'pinShown');
+    await assert.rejects(d.completePairing('12'), /4桁/);
+    await assert.rejects(d.completePairing('0000'), WrongPinError);
+    await d.startPairing();
+    await d.completePairing('4321');
+    await d.connect();
+    assert.equal((await d.getStatus()).connected, true);
+    await d.sendKey('volumeUp');
+  });
+
+  it('アプリ再起動後は PIN なしで再接続（クッキー更新）', async () => {
+    const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: id });
+    await d.connect();
+    assert.equal((await d.getStatus()).connected, true);
+    assert.equal(await d.startPairing(), 'alreadyPaired');
+  });
+
+  it('別のスマホは別に登録が必要', async () => {
+    const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: 'tvremote:other' });
+    await assert.rejects(d.connect(), NeedsPairingError);
+  });
+});

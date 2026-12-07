@@ -28,7 +28,7 @@ import {
  */
 
 /** アプリのキー → BRAVIA のリモコンボタン名（getRemoteControllerInfo の name）。先頭から順に探す */
-const KEY_NAMES: Record<RemoteKey, string[]> = {
+export const KEY_NAMES: Record<RemoteKey, string[]> = {
   power: ['TvPower', 'Power'],
   volumeUp: ['VolumeUp'],
   volumeDown: ['VolumeDown'],

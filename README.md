@@ -7,7 +7,7 @@
 ## 実機のテレビにつなぐ（BRAVIA）
 
 1. テレビの［遠隔操作］をオン（手順はアプリの「設定」タブに表示）
-2. スマホをテレビと同じ Wi-Fi につなぎ、Codespace の「ポート」タブ 8082 →「Expo Go でアプリを開く」
+2. スマホをテレビと同じ Wi-Fi につなぎ、アプリを開く（家の PC なら `npm start` の QR、Codespaces ならポート 8082 →「Expo Go でアプリを開く」）
 3. アプリの「設定」タブで「テレビを自動で探す」→ 見つかったテレビ（機種名つき）を選ぶ →「接続テストして登録」→ 確認画面で機種名が手元のテレビと同じか確かめて「はい」→ テレビ画面に出る4桁の番号を入力
    （見つからないときは「ソニー BRAVIA」を選んで IP アドレスを直接入力。登録方法は「事前共有キー」も選べます）
 
@@ -32,14 +32,35 @@
 | リモコン | 電源・数字・十字キー・音量・チャンネル・色ボタン |
 | 番組表 | チャンネル×時間のグリッド。タップで録画予約 |
 | 録画予約 | 予約一覧と取消 |
+| 設定 | テレビの自動検出・登録（機種名の確認 → テレビ画面の番号） |
 
-## クラウドで開発する（GitHub Codespaces）
+## 家のパソコンで開発する（Claude Code・おすすめ）
 
-PC にもスマホのブラウザにも何もインストール不要です。
+テレビと同じ Wi-Fi にあるパソコンなら、実機のテレビで試しながら開発できます。
 
-1. GitHub のこのリポジトリを開く →「Code」→「Codespaces」タブ →「Create codespace on main」
-2. 起動すると自動で `npm ci` が走ります（初回数分）
-3. ターミナルで次のどちらかを実行
+1. Node.js 22 と Git を入れる
+2. リポジトリを取得して準備
+   ```bash
+   git clone https://github.com/piropiro0371-blip/TV-.git
+   cd TV-
+   npm ci
+   ```
+3. Claude Code を入れて、このフォルダで起動（入れ方は https://docs.claude.com/en/docs/claude-code/overview ）
+4. 最初にこう頼む：「docs/HANDOFF.md を読んで、実機で未確認のことから進めて」
+
+アプリをスマホで動かすには `npm start` → 表示された QR コードをスマホで読み取る（Expo Go が必要。同じ Wi-Fi ならトンネル不要）。
+
+実機のテレビを調べる開発用ツール：
+
+```bash
+npm run tv:probe                         # 同じネットワークのテレビを探す
+npm run tv:probe -- 192.168.1.20         # 機種名とボタン一覧を調べて、アプリのボタン対応と照合
+npm run tv:probe -- 192.168.1.20 --pair --key mute   # PIN 登録して消音ボタンを送る（2回送って元に戻す）
+```
+
+## クラウドで開発する（GitHub Codespaces・外出先から）
+
+PC にもスマホのブラウザにも何もインストール不要です。GitHub のこのリポジトリを開く →「Code」→「Codespaces」タブ →「Create codespace on main」。
 
 **Codespace を開くだけで、次のことが自動で行われます**（コマンド入力は不要）：
 
@@ -67,15 +88,18 @@ npm run dev:stop   # 止める
 ## よく使うコマンド
 
 ```bash
-npm run dev:auto    # 開発サーバー（スマホ用トンネル付き）をバックグラウンドで起動
-npm run web         # Web プレビュー（ターミナルで直接起動）
-npm run tunnel      # Expo Go で実機確認
+npm start           # 開発サーバー（同じ Wi-Fi のスマホから QR で接続）
+npm run web         # Web プレビュー
+npm run tunnel      # 別ネットワークのスマホから接続（ngrok トンネル）
 npm run typecheck   # 型チェック
 npm run lint        # Lint
+npm test            # テスト（仮の BRAVIA を使う）
+npm run fake-tv     # 仮の BRAVIA を起動（事前共有キー 1234 / PIN 4321）
+npm run tv:probe    # 実機のテレビを調べる（家の PC から）
 npx expo install <パッケージ>   # 依存追加（npm install ではなくこちらを使う）
 ```
 
-push すると GitHub Actions で 型チェック・Lint・Web ビルドが自動実行されます。
+push すると GitHub Actions で 型チェック・Lint・テスト・Web ビルドが自動実行されます。
 
 ## フォルダ構成
 
@@ -85,6 +109,8 @@ src/
     (tabs)/index.tsx      リモコン
     (tabs)/guide.tsx      番組表
     (tabs)/recordings.tsx 録画予約
+    (tabs)/settings.tsx   設定（自動検出・登録）
+  components/          確認画面・番号入力画面など
   drivers/             テレビ操作
     TvDriver.ts           共通インターフェース
     BraviaDriver.ts       ソニー BRAVIA（REST API + IRCC-IP）
@@ -96,8 +122,12 @@ src/
   services.ts          設定に応じたドライバーの生成
   settings.ts          設定の保存（事前共有キーは端末の安全な保存領域）
   ServicesProvider.tsx 画面から useServices() で使う
+dev/fake-bravia.mjs    仮の BRAVIA（テスト・実機なしの確認用）
+tests/                 テスト（npm test）
+scripts/               Codespaces 自動起動・実機調査ツール
+docs/                  引き継ぎメモ（HANDOFF.md）・ロードマップ
 ```
 
 他メーカー対応は `TvDriver` を実装したクラスを追加し、`services.ts` と設定画面の選択肢に足すだけで画面側は変更不要です。
 
-ロードマップと公開に向けた注意点は [docs/ROADMAP.md](docs/ROADMAP.md) を参照。
+これまでの経緯・判断の理由・実機で未確認のことは [docs/HANDOFF.md](docs/HANDOFF.md)、ロードマップと公開に向けた注意点は [docs/ROADMAP.md](docs/ROADMAP.md) を参照。

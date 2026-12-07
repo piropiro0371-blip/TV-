@@ -21,9 +21,11 @@
   },
   "devDependencies": {
     "@expo/ngrok": "^4.1.3",
+    "@types/node": "^22.20.7",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
+    "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -35,7 +37,10 @@
     "build:web": "expo export --platform web",
     "dev:auto": "bash scripts/start-dev.sh",
     "dev:log": "tail -n 50 -f /tmp/expo-dev.log",
-    "dev:stop": "pkill -f \"expo start\" || true"
+    "dev:stop": "pkill -f \"expo start\" || true",
+    "test": "tsx --test tests/*.test.ts",
+    "fake-tv": "node dev/fake-bravia.mjs",
+    "tv:probe": "tsx scripts/tv-probe.ts"
   },
   "private": true
 }
