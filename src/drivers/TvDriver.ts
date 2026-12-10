@@ -71,9 +71,21 @@ export interface TvDriver {
    */
   startPairing?(): Promise<PairingStart>;
   completePairing?(pin: string): Promise<void>;
+
+  /** テレビのアプリ（YouTube など）を起動する。対応機器のみ */
+  launchApp?(app: TvApp): Promise<void>;
 }
 
 export type PairingStart = 'pinShown' | 'alreadyPaired';
+
+/** ボタンから起動できるテレビのアプリ */
+export type TvApp = 'youtube' | 'primeVideo';
+
+/** アプリの表示名 */
+export const TV_APP_LABELS: Record<TvApp, string> = {
+  youtube: 'YouTube',
+  primeVideo: 'Prime Video',
+};
 
 /** 画面にそのまま表示できる日本語メッセージを持つエラー */
 export class TvError extends Error {}

@@ -21,6 +21,7 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 | PIN 登録（テレビ画面の4桁）＋事前共有キー | 実装済み・実機未確認 | 同上、`src/components/PinModal.tsx` |
 | Wi-Fi 内のテレビ自動検出＋機種名特定 | 実装済み・実機未確認 | `src/discovery/` |
 | 登録前の機種名確認ステップ | 実装済み | `src/components/ConfirmTvModal.tsx` |
+| YouTube・Prime Video 起動ボタン | 実装済み・実機未確認 | `BraviaDriver.launchApp`, `findApp` |
 | 設定の保存（秘密情報は SecureStore） | 実装済み | `src/settings.ts` |
 | 番組表・録画予約画面 | **デモデータ**。BRAVIA では予約不可の案内を表示 | `src/app/(tabs)/guide.tsx` 他 |
 | Codespaces 自動起動（最新取り込み・ngrok トンネル・スマホで開くページ） | 実装済み・**トンネルは未確認** | `scripts/start-dev.sh`, `scripts/status-server.mjs` |
@@ -36,6 +37,9 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - `system/getInterfaceInformation` は**認証不要**で機種名を返す → 自動検出に使用
 - `system/getRemoteControllerInfo` でボタン名→IRCC コードの対応表が取れる（機種で名前が違う可能性 → `npm run tv:probe` で照合）
 - 電源は IRCC のトグルより `setPowerStatus` が確実なのでそちらを使用
+- アプリ起動: `appControl/getApplicationList`（要認証）で一覧 → `setActiveApp {uri}`。URI は機種で違う可能性があるので
+  **アプリ名で探す**（`findApp`。YouTube は「YouTube Kids/Music」を避けて完全一致優先、Prime Video は日本語表記も）。
+  エラー 41402（受付済み・完了不明）は成功扱い、41401 は起動失敗
 
 ### 認証（PIN 登録を既定にした理由）
 - オーナーが「事前共有キーは面倒」→ PIN 登録を既定に。事前共有キーも選択可
@@ -66,6 +70,8 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - [ ] `npm run tv:probe -- <IP> --pair --key mute` で PIN 登録・クッキー更新・ボタン送信が動くか
   - 未登録時の actRegister が本当に 401 か、［遠隔操作］オフ時に何が返るか（`remoteControlOffError` の条件を調整）
   - React Native で `Set-Cookie` が読めるか（読めなくてもネイティブのクッキー保存で動く想定）
+- [ ] `npm run tv:probe -- <IP> --pair --app youtube`（と `primeVideo`）でアプリ名の照合と起動ができるか。
+  見つからなければ実機のアプリ名を `APP_TITLES` に追加
 - [ ] HTTPS が必須の機種でないか（http で応答がなければ要調査）
 - [ ] Expo Go（同じ Wi-Fi）で、自動検出 → 機種名確認 → PIN → リモコン操作 の一連の流れ
 - [ ] iPhone のローカルネットワーク許可ダイアログが出るか

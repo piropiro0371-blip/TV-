@@ -8,6 +8,7 @@ export interface FakeBravia {
     cookies: Set<string>;
     pinShownFor: string | null;
     keys: string[];
+    activeApp: string | null;
   };
   close(): Promise<void>;
 }
@@ -19,4 +20,5 @@ export function startFakeBravia(opts?: {
   lenient?: boolean;
   model?: string;
   cors?: boolean;
+  apps?: { title: string; uri: string }[];
 }): Promise<FakeBravia>;
