@@ -60,6 +60,17 @@ npm run tv:probe -- 192.168.1.20 --pair --key mute   # PIN 登録して消音ボ
 npm run tv:probe -- 192.168.1.20 --pair --app youtube  # アプリ一覧を表示して YouTube を起動（primeVideo も可）
 ```
 
+## スマホだけで使う（PC を切っていても動く）
+
+アプリを Expo のサーバー（EAS Update）に公開し、Expo Go から開きます。無料の Expo アカウントで使えます。
+
+1. 最初の1回だけ（PC）：`npm run phone:setup` でログインと設定 → 変わった `app.json` をコミットして push
+2. 公開（PC。アプリを更新したときも毎回）：`npm run phone:publish`
+3. スマホの Expo Go で**同じ Expo アカウント**にログインし、プロジェクト一覧から「TVリモコン」を開く
+
+2 が終われば PC は切って構いません。テレビの操作にはテレビと同じ Wi-Fi が必要です。
+ホーム画面に専用アイコンを置くには、iPhone は Apple Developer Program（有料）と EAS Build が必要です（`eas.json` の `preview`）。
+
 ## クラウドで開発する（GitHub Codespaces・外出先から）
 
 PC にもスマホのブラウザにも何もインストール不要です。GitHub のこのリポジトリを開く →「Code」→「Codespaces」タブ →「Create codespace on main」。

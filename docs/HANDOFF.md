@@ -63,6 +63,12 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - Codespaces 上ではスマホのカメラで QR が読めない（同じスマホで見ている）ので、タップで開ける `exp://` リンクのページ（ポート 8082）を用意
 - ブラウザ版（Web プレビュー）からはテレビに接続できない（LAN 外・CORS）。実機確認は Expo Go か開発ビルドで
 
+### PC なしでスマホだけで動かす
+- EAS Update で公開 → Expo Go で開く（`npm run phone:setup` / `phone:publish`）。Apple の有料登録は不要
+- Expo Go で開けるのは自分（または所属組織）が所有するプロジェクトだけ（2026年5月から）。同じ Expo アカウントでのログインが前提
+- runtimeVersion は appVersion ポリシー（EAS CLI のコードに Expo Go が対応と明記）
+- 専用アプリ化（ホーム画面アイコン）は Apple Developer Program + EAS Build。bundleIdentifier は未決定
+
 ## 4. 実機で未確認のこと（家の PC で最初にやる）
 
 - [ ] `npm run tv:probe` でテレビが見つかるか、機種名が取れるか
@@ -75,6 +81,7 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - [ ] HTTPS が必須の機種でないか（http で応答がなければ要調査）
 - [ ] Expo Go（同じ Wi-Fi）で、自動検出 → 機種名確認 → PIN → リモコン操作 の一連の流れ
 - [ ] iPhone のローカルネットワーク許可ダイアログが出るか
+- [ ] `npm run phone:publish` で公開した版が、PC を切った状態で Expo Go から開けるか
 - [ ] Codespaces の ngrok トンネルと「スマホで開く」ページ（この環境からは ngrok に届かず未確認）
 
 ## 5. 次の作業候補（優先順）
