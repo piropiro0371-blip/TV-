@@ -67,7 +67,9 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - EAS Update で公開 → Expo Go で開く（`npm run phone:setup` / `phone:publish`）。Apple の有料登録は不要
 - Expo Go で開けるのは自分（または所属組織）が所有するプロジェクトだけ（2026年5月から）。同じ Expo アカウントでのログインが前提
 - runtimeVersion は appVersion ポリシー（EAS CLI のコードに Expo Go が対応と明記）
-- 専用アプリ化（ホーム画面アイコン）は Apple Developer Program + EAS Build。bundleIdentifier は未決定
+- 専用アプリ化（ホーム画面アイコン）は Apple Developer Program + EAS Build。`npm run phone:build`。
+  bundleIdentifier は仮に `com.piropiro0371.tvremote`（Apple に登録する前なら変更可。ストア公開後は変更不可）
+- 注意：Expo の古い文書には「runtimeVersion 付きの更新は Expo Go で開けない」との記述も残る。開けなければ `runtimeVersion` を sdkVersion ポリシーにして試す
 
 ## 4. 実機で未確認のこと（家の PC で最初にやる）
 

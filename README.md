@@ -69,7 +69,11 @@ npm run tv:probe -- 192.168.1.20 --pair --app youtube  # アプリ一覧を表�
 3. スマホの Expo Go で**同じ Expo アカウント**にログインし、プロジェクト一覧から「TVリモコン」を開く
 
 2 が終われば PC は切って構いません。テレビの操作にはテレビと同じ Wi-Fi が必要です。
-ホーム画面に専用アイコンを置くには、iPhone は Apple Developer Program（有料）と EAS Build が必要です（`eas.json` の `preview`）。
+
+### ホーム画面にアイコンを置く
+
+- **無料（Expo Go を開く近道）**：`npm run phone:link` のリンクを、iPhone の「ショートカット」アプリの「URLを開く」に登録 →「ホーム画面に追加」で `assets/icon.png` をアイコンに指定
+- **専用アプリ（Apple Developer Program が必要）**：`npm run phone:build` で iPhone を登録してビルドし、表示されたリンクからインストール。以後の更新は `npm run phone:publish` で届く（ネイティブ部品を変えたときは再ビルド）
 
 ## クラウドで開発する（GitHub Codespaces・外出先から）
 

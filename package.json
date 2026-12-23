@@ -43,7 +43,9 @@
     "fake-tv": "node dev/fake-bravia.mjs",
     "tv:probe": "tsx scripts/tv-probe.ts",
     "phone:setup": "npx --yes eas-cli@latest login && npx --yes eas-cli@latest update:configure",
-    "phone:publish": "npx --yes eas-cli@latest update --channel preview --environment preview --platform ios --message phone"
+    "phone:publish": "npx --yes eas-cli@latest update --channel preview --environment preview --platform ios --message phone",
+    "phone:link": "node scripts/phone-link.mjs",
+    "phone:build": "npx --yes eas-cli@latest device:create && npx --yes eas-cli@latest build --platform ios --profile preview"
   },
   "private": true
 }
