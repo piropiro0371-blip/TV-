@@ -72,12 +72,15 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - `TvDriver.identify()`（認証なし・副作用なし。BRAVIA は getInterfaceInformation）で機種名だけ取って確認画面を出し、
   「はい」で startPairing するように変更。前回と同じテレビなら従来どおり connect
 
-### 番号（PIN）の申し込みは1回だけにする
-- 2026-12-24、実機で「登録はキャンセルされました」と表示。番号の表示中に actRegister がもう一度届くとテレビが取り消すためと推定。
-  クッキー失効後は、起動時の connect・接続テストの connect・「はい」の startPairing で最大3回送っていた
-- 対応: `connect()` は番号を出さない（`checkAuth` = getApplicationList で調べ、通ったときだけ更新）。番号を申し込むのは `startPairing()` だけで、
-  60秒以内の重複は送らない。出し直しは画面の「番号を出し直す」（`renew: true`）。番号違いでも自動では出し直さない
-- 仮テレビも、番号の表示中の再申し込みを取り消す動きにした（`state.cancelled`）
+### 番号が一瞬出て「登録はキャンセルされました」になる問題（2026-12-24、実機）
+- 原因: テレビに**登録済みの clientid** で、有効なクッキーなしに actRegister を送ると、番号が一瞬出てすぐ取り消される。
+  参考: https://github.com/breunigs/bravia-auth-and-remote/issues/4 （auth.sh の説明に同じ症状と原因）
+- クッキー失効後（12/7 の登録から 17 日後）に、保存していた clientid で再登録しようとして発生したと考えられる
+- 対応: 番号で登録するたびに新しい clientid を作る（`newClientId` / 設定画面の `freshPairing`）。登録できたら保存。
+  古い登録はテレビに残るが害はない（テレビの設定の登録済み機器から削除できる）
+- あわせて、申し込みの重複も防いでいる: `connect()` は番号を出さず（`checkAuth` で確認し、通ったときだけクッキー更新）、
+  申し込むのは `startPairing()` だけ。番号違いでも自動では出し直さず「番号を出し直す」を使う
+- 仮テレビでも両方の取り消しを再現（`state.cancelled`）
 
 ### Expo / 開発環境
 - Expo SDK 58。`npx expo install` はこの環境では api.expo.dev に届かず失敗したため、

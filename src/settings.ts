@@ -46,10 +46,16 @@ const secret = {
   },
 };
 
+/**
+ * 新しい識別子を作る。番号で登録するたびに新しくする。
+ * テレビに登録済みの識別子でもう一度申し込むと、番号が一瞬出てすぐ取り消されるため。
+ */
+export const newClientId = () => `tvremote:${Crypto.randomUUID()}`;
+
 async function getOrCreateClientId(): Promise<string> {
   const existing = await secret.get(CLIENT_ID_KEY);
   if (existing) return existing;
-  const id = `tvremote:${Crypto.randomUUID()}`;
+  const id = newClientId();
   await secret.set(CLIENT_ID_KEY, id);
   return id;
 }
@@ -76,7 +82,8 @@ export async function loadSettings(): Promise<Settings> {
 
 export async function saveSettings(s: Settings) {
   // 秘密情報は AsyncStorage には書かない
-  const { psk, clientId: _clientId, ...rest } = s;
+  const { psk, clientId, ...rest } = s;
   await AsyncStorage.setItem(KEY, JSON.stringify(rest));
   await secret.set(PSK_KEY, psk);
+  if (clientId) await secret.set(CLIENT_ID_KEY, clientId);
 }

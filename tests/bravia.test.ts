@@ -85,12 +85,21 @@ describe('PIN 登録', () => {
     await d.sendKey('volumeUp');
   });
 
-  it('クッキーがなくても、登録済みなら PIN なしで登録し直せる', async () => {
-    const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: id });
-    await assert.rejects(d.connect(), NeedsPairingError);
-    assert.equal(await d.startPairing(), 'alreadyPaired');
+  it('登録済みの識別子で申し込むと取り消されるが、新しい識別子なら登録できる', async () => {
+    const before = tv.state.cancelled;
+    const old = new BraviaDriver(tv.host, { kind: 'pin', clientId: id });
+    await assert.rejects(old.connect(), NeedsPairingError);
+    await old.startPairing();
+    assert.equal(tv.state.cancelled, before + 1);
+    assert.equal(tv.state.pinShownFor, null);
+
+    const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: `${id}-new` });
+    assert.equal(await d.startPairing(), 'pinShown');
+    assert.equal(tv.state.cancelled, before + 1);
+    await d.completePairing('4321');
     await d.connect();
     assert.equal((await d.getStatus()).connected, true);
+    tv.state.cancelled = 0;
   });
 
   it('アプリ再起動後は、端末に残ったクッキーで再接続して期限を延ばす', async () => {

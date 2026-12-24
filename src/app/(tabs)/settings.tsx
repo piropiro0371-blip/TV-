@@ -7,7 +7,7 @@ import { PinModal } from '@/components/PinModal';
 import { NeedsPairingError, type TvDriver, TvError, WrongPinError } from '@/drivers/TvDriver';
 import { createTvDriver } from '@/services';
 import { useServices } from '@/ServicesProvider';
-import type { AuthKind, DriverKind, Settings } from '@/settings';
+import { type AuthKind, type DriverKind, newClientId, type Settings } from '@/settings';
 import { colors } from '@/theme';
 
 const MAKER: Record<DriverKind, string> = { bravia: 'ソニー', mock: 'デモ' };
@@ -57,6 +57,8 @@ function SettingsForm({ initial }: { initial: Settings }) {
     error: string | null;
   } | null>(null);
   const cancelled = useRef(false);
+  /** 直前に番号を申し込んだ相手。番号の表示中にやり直したとき、同じ申し込みを使い続けるため */
+  const lastPairing = useRef<{ host: string; clientId: string; at: number } | null>(null);
 
   useEffect(
     () => () => {
@@ -179,9 +181,25 @@ function SettingsForm({ initial }: { initial: Settings }) {
     }
   };
 
+  /**
+   * 番号で登録するための設定とドライバーを、新しい識別子で作る。
+   * （前に登録した識別子のままだと、テレビが番号をすぐ取り消すため）
+   */
+  const freshPairing = (base: Settings, reuseRecent: boolean) => {
+    const host = base.host.trim();
+    const last = lastPairing.current;
+    const recent = reuseRecent && last?.host === host && Date.now() - last.at < 60_000;
+    const clientId = recent ? last.clientId : newClientId();
+    if (!recent) lastPairing.current = { host, clientId, at: Date.now() };
+    const settings: Settings = { ...base, clientId };
+    return { settings, tv: createTvDriver(settings) };
+  };
+
   const confirmRegister = async () => {
     if (!pending) return;
-    const { settings: next, info, tv, needsPin } = pending;
+    const { info, needsPin } = pending;
+    const usePin = needsPin && pending.settings.auth === 'pin';
+    const { settings: next, tv } = usePin ? freshPairing(pending.settings, true) : pending;
     setPending(null);
     setBusy(true);
     try {
@@ -217,6 +235,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
     setPinStep({ ...pinStep, busy: true, error: null });
     try {
       await complete(pin);
+      lastPairing.current = null;
     } catch (e) {
       // 番号の表示中に申し込み直すとテレビが登録を取り消すので、自動では出し直さない
       const error =
@@ -243,10 +262,10 @@ function SettingsForm({ initial }: { initial: Settings }) {
   /** テレビの番号が消えてしまったとき */
   const renewPin = async () => {
     if (!pinStep) return;
-    const { tv, settings: next } = pinStep;
+    const { tv, settings: next } = freshPairing(pinStep.settings, false);
     const start = tv.startPairing?.bind(tv);
     if (!start) return;
-    setPinStep({ ...pinStep, busy: true, error: null });
+    setPinStep({ tv, settings: next, busy: true, error: null });
     try {
       if ((await start({ renew: true })) === 'alreadyPaired') {
         setPinStep(null);

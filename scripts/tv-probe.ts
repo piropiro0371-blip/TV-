@@ -9,12 +9,11 @@
  *   npm run tv:probe -- 192.168.1.20 --pair --key mute   登録後にボタンを送る（mute は2回送って元に戻す）
  *   npm run tv:probe -- 192.168.1.20 --pair --app youtube  登録後にアプリを起動（youtube / primeVideo）
  *
- * PIN 登録に使う識別子は ~/.tv-remote-probe-clientid に保存（アプリとは別の機器として登録される）。
+ * PIN 登録の識別子は毎回新しく作る（登録済みの識別子で申し込むとテレビが取り消すため）。
+ * 試すたびにテレビの登録済み機器が増えるので、気になればテレビの設定から削除する。
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir, networkInterfaces } from 'node:os';
-import { join } from 'node:path';
+import { networkInterfaces } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { scanHosts, subnetHosts } from '@/discovery/scan';
 import { BraviaDriver, findApp, KEY_NAMES } from '@/drivers/BraviaDriver';
@@ -80,17 +79,9 @@ async function inspect(h: string) {
   }
 }
 
-function probeClientId() {
-  const f = join(homedir(), '.tv-remote-probe-clientid');
-  if (existsSync(f)) return readFileSync(f, 'utf8').trim();
-  const id = `tvremote:probe-${randomUUID()}`;
-  writeFileSync(f, id, { mode: 0o600 });
-  return id;
-}
-
 async function pair(h: string) {
   console.log('\n== PIN 登録 ==');
-  const tv = new BraviaDriver(h, { kind: 'pin', clientId: probeClientId() });
+  const tv = new BraviaDriver(h, { kind: 'pin', clientId: `tvremote:probe-${randomUUID()}` });
   try {
     await tv.connect();
     console.log('すでに登録済みです（PIN なしで接続できました）');

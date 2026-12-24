@@ -10,7 +10,8 @@
 //   - 事前共有キーは X-Auth-PSK ヘッダー
 //   - /sony/accessControl actRegister: 未登録なら画面に PIN を出して 401、
 //     Authorization: Basic base64(":PIN") で登録 → Set-Cookie auth=...、
-//     登録済みの clientid なら PIN なしで新しいクッキー
+//     登録済みの clientid ＋ 有効なクッキーなら PIN なしで新しいクッキー
+//     （登録済みでクッキーがない・切れていると、番号が一瞬出てすぐ取り消される）
 //   - /sony/ircc は SOAP（X_SendIRCC）
 //   - /sony/appControl getApplicationList（要認証）/ setActiveApp {uri}
 // 実機と違う可能性がある点: エラー時の HTTP ステータス、［遠隔操作］オフ時の応答
@@ -129,7 +130,15 @@ export function startFakeBravia(opts = {}) {
           res.writeHead(401);
           return res.end();
         }
-        if (state.registered.has(id)) return send({ result: [] }, setCookie());
+        if (state.registered.has(id)) {
+          if (cookie && state.cookies.has(cookie)) return send({ result: [] }, setCookie());
+          // 登録済みの識別子でもクッキーがなければ、番号が一瞬出てすぐ取り消される（実機 KJ-49X8500C）
+          state.cancelled++;
+          state.pinShownFor = null;
+          if (hang401) return;
+          res.writeHead(401);
+          return res.end();
+        }
         if (state.pinShownFor) {
           // 番号の表示中にもう一度申し込まれると、テレビは登録を取り消す
           state.pinShownFor = null;
