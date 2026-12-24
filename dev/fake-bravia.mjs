@@ -37,14 +37,8 @@ const DEFAULT_APPS = [
 ];
 
 /**
-<<<<<<< HEAD
- * @param {{ port?: number, psk?: string, pin?: string, lenient?: boolean, model?: string, cors?: boolean, hang401?: boolean }} [opts]
+ * @param {{ port?: number, psk?: string, pin?: string, lenient?: boolean, model?: string, cors?: boolean, hang401?: boolean, apps?: {title: string, uri: string}[] }} [opts]
  *   hang401: actRegister の 401 を返さず黙る（iOS で 401 の応答が受け取れない状態の再現）
- */
-export function startFakeBravia(opts = {}) {
-  const { port = 0, psk = '1234', pin = '4321', lenient = false, model = 'KJ-55X85K', cors = false, hang401 = false } = opts;
-=======
- * @param {{ port?: number, psk?: string, pin?: string, lenient?: boolean, model?: string, cors?: boolean, apps?: {title: string, uri: string}[] }} [opts]
  */
 export function startFakeBravia(opts = {}) {
   const {
@@ -54,9 +48,9 @@ export function startFakeBravia(opts = {}) {
     lenient = false,
     model = 'KJ-55X85K',
     cors = false,
+    hang401 = false,
     apps = DEFAULT_APPS,
   } = opts;
->>>>>>> df919096c8ba171930ca6b935ee3e63cae92f10a
   const state = {
     power: false,
     volume: 15,
@@ -64,6 +58,8 @@ export function startFakeBravia(opts = {}) {
     registered: new Set(),
     cookies: new Set(),
     pinShownFor: null,
+    /** 番号の表示中に次の申し込みが来て「登録はキャンセルされました」になった回数 */
+    cancelled: 0,
     /** 受け取ったボタン名の履歴 */
     keys: [],
     /** 起動したアプリの URI */
@@ -134,7 +130,13 @@ export function startFakeBravia(opts = {}) {
           return res.end();
         }
         if (state.registered.has(id)) return send({ result: [] }, setCookie());
-        state.pinShownFor = id; // テレビ画面に PIN が出た状態
+        if (state.pinShownFor) {
+          // 番号の表示中にもう一度申し込まれると、テレビは登録を取り消す
+          state.pinShownFor = null;
+          state.cancelled++;
+        } else {
+          state.pinShownFor = id; // テレビ画面に PIN が出た状態
+        }
         if (hang401) return;
         res.writeHead(401);
         return res.end();

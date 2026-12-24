@@ -127,6 +127,10 @@ type RpcOk<T> = { result: T };
 
 export type BraviaAuth = { kind: 'psk'; psk: string } | { kind: 'pin'; clientId: string };
 
+/** 番号を申し込んだ時刻（テレビと clientId ごと）。二重の申し込みを防ぐため、画面をまたいで共有する */
+const pinRequestedAt = new Map<string, number>();
+const PIN_VISIBLE_MS = 60_000;
+
 /** テレビの「登録済み機器」一覧に表示される名前 */
 const NICKNAME = 'TVリモコン (スマホ)';
 
@@ -135,9 +139,10 @@ const NICKNAME = 'TVリモコン (スマホ)';
  * - pin なし: 未登録ならテレビ画面に PIN が表示され 401。登録済みなら 200 で新しいクッキー
  * - pin あり: PIN が正しければ 200 で登録完了＋クッキー
  */
-async function actRegister(host: string, clientId: string, pin?: string) {
+async function actRegister(host: string, clientId: string, pin?: string, cookie?: string) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (pin) headers.Authorization = `Basic ${btoa(`:${pin}`)}`;
+  if (cookie) headers.Cookie = `auth=${cookie}`;
   let res: Response;
   try {
     res = await fetchWithTimeout(
@@ -168,13 +173,13 @@ async function actRegister(host: string, clientId: string, pin?: string) {
     throw unreachableError();
   }
   // クッキーは RN のネイティブ側にも保存されるが、読めた場合は明示的にも送る
-  const cookie = res.headers.get('set-cookie')?.match(/auth=([A-Za-z0-9]+)/)?.[1];
+  const newCookie = res.headers.get('set-cookie')?.match(/auth=([A-Za-z0-9]+)/)?.[1];
   let rpcError: number | undefined;
   if (res.ok) {
     const json = (await res.json().catch(() => ({}))) as Partial<RpcError>;
     rpcError = json.error?.[0];
   }
-  return { status: res.status, ok: res.ok && rpcError === undefined, rpcError, cookie };
+  return { status: res.status, ok: res.ok && rpcError === undefined, rpcError, cookie: newCookie };
 }
 
 export class BraviaDriver implements TvDriver {
@@ -182,6 +187,8 @@ export class BraviaDriver implements TvDriver {
   private connected = false;
   private irccPath = '/sony/ircc';
   private cookie?: string;
+  /** 登録（またはクッキー更新）した直後か。直後の connect で actRegister を重ねて送らないため */
+  private justPaired = false;
 
   constructor(
     private readonly host: string,
@@ -210,15 +217,17 @@ export class BraviaDriver implements TvDriver {
     if (!this.host) throw new TvError('テレビのIPアドレスが設定されていません。「設定」タブで入力してください。');
     const info = await getInterfaceInfo(this.host, TIMEOUT_MS);
     if (info?.modelName) this.model = info.modelName;
-    if (this.auth.kind === 'pin') await this.renewCookie();
     // ボタン名と IRCC コードの対応表をテレビから取得（認証不要の API）
     const res = await this.rpc<[unknown, { name: string; value: string }[]]>(
       'system',
       'getRemoteControllerInfo',
     );
     this.codes = new Map((res[1] ?? []).map((c) => [c.name, c.value]));
-    // 認証の確認（認証が必要な API を1回呼ぶ）
-    await this.rpc('system', 'getPowerStatus');
+    const auth = await this.checkAuth();
+    if (auth === 'denied') throw this.authError();
+    // 有効なうちにクッキーを延長する。認証が通っているときだけ送るので、テレビに番号は出ない
+    if (auth === 'ok' && this.auth.kind === 'pin' && !this.justPaired) await this.renewCookie();
+    this.justPaired = false;
     this.connected = true;
   }
 
@@ -304,29 +313,67 @@ export class BraviaDriver implements TvDriver {
 
   // ---- PIN 登録 ----
 
-  /** 登録済みなら PIN なしでクッキーを更新。未登録なら NeedsPairingError */
-  private async renewCookie() {
-    if (this.auth.kind !== 'pin') return;
-    const r = await actRegister(this.host, this.auth.clientId);
-    if (r.ok) {
-      this.cookie = r.cookie;
-      return;
+  /**
+   * 認証が通るかを、テレビに番号を出さずに調べる（認証が必要な getApplicationList を使う）。
+   * 待機中などで判断できないときは 'unknown'。
+   */
+  private async checkAuth(): Promise<'ok' | 'denied' | 'unknown'> {
+    let res: Response;
+    try {
+      res = await fetchWithTimeout(
+        `http://${this.host}/sony/appControl`,
+        {
+          method: 'POST',
+          headers: this.headers('application/json'),
+          body: JSON.stringify({ method: 'getApplicationList', id: 1, params: [], version: '1.0' }),
+        },
+        REGISTER_TIMEOUT_MS,
+      );
+    } catch (e) {
+      logNetError('checkAuth', e);
+      // iOS では 401 の応答が返らず時間切れになることがある（actRegister と同じ）
+      if (e instanceof FetchTimeoutError && (await getInterfaceInfo(this.host, PROBE_TIMEOUT_MS))) return 'denied';
+      throw unreachableError();
     }
-    if (r.status === 401) {
-      throw new NeedsPairingError('このスマホはまだテレビに登録されていません。');
-    }
-    throw remoteControlOffError();
+    if (res.status === 401 || res.status === 403) return 'denied';
+    const json = (await res.json().catch(() => ({}))) as { error?: [number, string]; result?: unknown };
+    const code = json.error?.[0];
+    if (code === 401 || code === 403) return 'denied';
+    return json.result ? 'ok' : 'unknown';
   }
 
-  async startPairing(): Promise<PairingStart> {
+  /** クッキーの期限を延ばす。失敗しても今のクッキーは使えるので無視する */
+  private async renewCookie() {
+    if (this.auth.kind !== 'pin') return;
+    const r = await actRegister(this.host, this.auth.clientId, undefined, this.cookie).catch(() => null);
+    if (r?.ok) this.cookie = r.cookie ?? this.cookie;
+  }
+
+  /**
+   * 登録を申し込み、テレビに番号を出す。
+   * 番号の表示中にもう一度申し込むとテレビが「登録はキャンセルされました」と取り消すため、
+   * 直前に申し込んでいれば送り直さない（renew: true で出し直し）。
+   */
+  async startPairing({ renew = false } = {}): Promise<PairingStart> {
     if (this.auth.kind !== 'pin') return 'alreadyPaired';
-    const r = await actRegister(this.host, this.auth.clientId);
+    const key = `${this.host}|${this.auth.clientId}`;
+    if (!renew && Date.now() - (pinRequestedAt.get(key) ?? 0) < PIN_VISIBLE_MS) return 'pinShown';
+    pinRequestedAt.set(key, Date.now());
+    let r: Awaited<ReturnType<typeof actRegister>>;
+    try {
+      r = await actRegister(this.host, this.auth.clientId, undefined, this.cookie);
+    } catch (e) {
+      pinRequestedAt.delete(key);
+      throw e;
+    }
+    if (r.status === 401 || r.rpcError === 401) return 'pinShown';
+    pinRequestedAt.delete(key);
     if (r.ok) {
-      this.cookie = r.cookie;
+      this.cookie = r.cookie ?? this.cookie;
+      this.justPaired = true;
       return 'alreadyPaired';
     }
-    if (r.status === 401) return 'pinShown';
-    throw remoteControlOffError();
+    throw pairingError(r.rpcError);
   }
 
   async completePairing(pin: string) {
@@ -336,12 +383,14 @@ export class BraviaDriver implements TvDriver {
     const r = await actRegister(this.host, this.auth.clientId, clean);
     if (r.ok) {
       this.cookie = r.cookie;
+      this.justPaired = true;
+      pinRequestedAt.delete(`${this.host}|${this.auth.clientId}`);
       return;
     }
-    if (r.status === 401) {
+    if (r.status === 401 || r.rpcError === 401) {
       throw new WrongPinError('番号が違うか、時間切れです。');
     }
-    throw remoteControlOffError();
+    throw pairingError(r.rpcError);
   }
 
   // ---- 通信 ----
@@ -427,6 +476,12 @@ const unreachableError = () =>
   new TvError(
     'テレビに接続できません。IPアドレス、テレビの電源（待機中でも可）、スマホとテレビが同じWi-Fiにあるかを確認してください。',
   );
+
+/** 40005: 画面がオフ（番号を表示できない） */
+const pairingError = (code?: number) =>
+  code === 40005
+    ? new TvError('テレビの画面がついていないため番号を表示できません。テレビの電源を入れてから、もう一度お試しください。')
+    : remoteControlOffError();
 
 const remoteControlOffError = () =>
   new TvError(

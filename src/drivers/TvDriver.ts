@@ -72,9 +72,10 @@ export interface TvDriver {
 
   /**
    * テレビにこのアプリを登録する（ペアリング）。対応機器のみ。
+   * 表示中の番号があれば申し込み直さない（renew: true で番号を出し直す）。
    * 'pinShown' ならテレビ画面に番号が出ているので completePairing(番号) を呼ぶ。
    */
-  startPairing?(): Promise<PairingStart>;
+  startPairing?(opts?: { renew?: boolean }): Promise<PairingStart>;
   completePairing?(pin: string): Promise<void>;
 
   /** テレビのアプリ（YouTube など）を起動する。対応機器のみ */

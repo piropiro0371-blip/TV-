@@ -217,21 +217,51 @@ function SettingsForm({ initial }: { initial: Settings }) {
     setPinStep({ ...pinStep, busy: true, error: null });
     try {
       await complete(pin);
-      setPinStep(null);
+    } catch (e) {
+      // 番号の表示中に申し込み直すとテレビが登録を取り消すので、自動では出し直さない
+      const error =
+        e instanceof WrongPinError
+          ? '番号が違うか、時間切れです。テレビに番号が出ていればもう一度入力し、消えていれば「番号を出し直す」を押してください。'
+          : e instanceof TvError
+            ? e.message
+            : '登録に失敗しました';
+      setPinStep({ tv, settings: next, busy: false, error });
+      return;
+    }
+    setPinStep(null);
+    setBusy(true);
+    try {
       await finish(tv, next);
       setResult({ ok: true, text: `${MAKER[next.driver]} ${tv.modelName ?? next.model ?? ''} を登録しました` });
     } catch (e) {
-      let error = e instanceof TvError ? e.message : '登録に失敗しました';
-      if (e instanceof WrongPinError && tv.startPairing) {
-        // テレビ側の番号表示は閉じてしまうことがあるので、新しい番号を出してもらう
-        try {
-          await tv.startPairing();
-          error = '番号が違いました。テレビに表示された新しい番号を入力してください。';
-        } catch (e2) {
-          error = e2 instanceof TvError ? e2.message : error;
-        }
+      fail(e, '登録後の接続に失敗しました');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** テレビの番号が消えてしまったとき */
+  const renewPin = async () => {
+    if (!pinStep) return;
+    const { tv, settings: next } = pinStep;
+    const start = tv.startPairing?.bind(tv);
+    if (!start) return;
+    setPinStep({ ...pinStep, busy: true, error: null });
+    try {
+      if ((await start({ renew: true })) === 'alreadyPaired') {
+        setPinStep(null);
+        await finish(tv, next);
+        setResult({ ok: true, text: `${MAKER[next.driver]} ${tv.modelName ?? next.model ?? ''} を登録しました` });
+        return;
       }
-      setPinStep({ tv, settings: next, busy: false, error });
+      setPinStep({
+        tv,
+        settings: next,
+        busy: false,
+        error: 'テレビに出た新しい番号を入力してください。出ていなければ、もう一度「番号を出し直す」を押してください。',
+      });
+    } catch (e) {
+      setPinStep({ tv, settings: next, busy: false, error: e instanceof TvError ? e.message : '番号を出せませんでした' });
     }
   };
 
@@ -253,6 +283,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
         busy={pinStep?.busy ?? false}
         error={pinStep?.error ?? null}
         onSubmit={submitPin}
+        onRenew={renewPin}
         onCancel={cancelPin}
       />
       <Pressable

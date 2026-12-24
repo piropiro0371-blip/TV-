@@ -16,24 +16,16 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 
 | 機能 | 状態 | 場所 |
 | --- | --- | --- |
-<<<<<<< HEAD
 | リモコン画面（電源・音量・十字・1〜12ch・色・番組表・録画） | **実機 OK**（iPhone + Expo Go、2026-12-07） | `src/app/(tabs)/index.tsx` |
 | BRAVIA ドライバー（REST API + IRCC-IP） | **実機 OK**（http のまま。HTTPS 不要） | `src/drivers/BraviaDriver.ts` |
 | PIN 登録（テレビ画面の4桁）＋事前共有キー | PIN は**実機 OK**（iOS 向けの回避策あり、3章）。事前共有キーは未確認 | 同上、`src/components/PinModal.tsx` |
 | Wi-Fi 内のテレビ自動検出＋機種名特定 | **実機 OK**（PC の tv:probe・iPhone とも） | `src/discovery/` |
 | 登録前の機種名確認ステップ（確認前はテレビに番号を出さない） | 実装済み | `src/components/ConfirmTvModal.tsx` |
-=======
-| リモコン画面（電源・音量・十字・1〜12ch・色・番組表・録画） | 実装済み・実機未確認 | `src/app/(tabs)/index.tsx` |
-| BRAVIA ドライバー（REST API + IRCC-IP） | 実装済み・実機未確認 | `src/drivers/BraviaDriver.ts` |
-| PIN 登録（テレビ画面の4桁）＋事前共有キー | 実装済み・実機未確認 | 同上、`src/components/PinModal.tsx` |
-| Wi-Fi 内のテレビ自動検出＋機種名特定 | 実装済み・実機未確認 | `src/discovery/` |
-| 登録前の機種名確認ステップ | 実装済み | `src/components/ConfirmTvModal.tsx` |
 | YouTube・Prime Video 起動ボタン | 実装済み・実機未確認 | `BraviaDriver.launchApp`, `findApp` |
->>>>>>> df919096c8ba171930ca6b935ee3e63cae92f10a
 | 設定の保存（秘密情報は SecureStore） | 実装済み | `src/settings.ts` |
 | 番組表・録画予約画面 | **デモデータ**。BRAVIA では予約不可の案内を表示 | `src/app/(tabs)/guide.tsx` 他 |
 | Codespaces 自動起動（最新取り込み・ngrok トンネル・スマホで開くページ） | 実装済み・**トンネルは未確認** | `scripts/start-dev.sh`, `scripts/status-server.mjs` |
-| 仮の BRAVIA とテスト（21件） | `npm test` | `dev/fake-bravia.mjs`, `tests/` |
+| 仮の BRAVIA とテスト（28件） | `npm test` | `dev/fake-bravia.mjs`, `tests/` |
 
 ## 3. 調査で分かったこと・判断の理由
 
@@ -53,7 +45,7 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - オーナーが「事前共有キーは面倒」→ PIN 登録を既定に。事前共有キーも選択可
 - 流れ: `accessControl/actRegister`（clientid, nickname, level: private）→ 未登録なら 401 でテレビ画面に PIN →
   `Authorization: Basic base64(":PIN")` で再送 → `Set-Cookie: auth=...`
-- クッキーは数週間で失効するが、**同じ clientid で actRegister を PIN なしで送れば更新できる**（`connect()` のたびに更新）
+- クッキーは数週間で失効するが、**同じ clientid で actRegister を PIN なしで送れば更新できる**（`connect()` で認証が通ったときだけ更新）
 - 参考: https://github.com/breunigs/bravia-auth-and-remote （auth.sh / reauth.sh）
 - clientid は再認証に使えるため秘密情報扱い（expo-crypto の UUID、SecureStore に保存）
 - PIN はテレビ画面にしか出ないので、集合住宅で隣のテレビを誤登録する心配がない
@@ -80,6 +72,13 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - `TvDriver.identify()`（認証なし・副作用なし。BRAVIA は getInterfaceInformation）で機種名だけ取って確認画面を出し、
   「はい」で startPairing するように変更。前回と同じテレビなら従来どおり connect
 
+### 番号（PIN）の申し込みは1回だけにする
+- 2026-12-24、実機で「登録はキャンセルされました」と表示。番号の表示中に actRegister がもう一度届くとテレビが取り消すためと推定。
+  クッキー失効後は、起動時の connect・接続テストの connect・「はい」の startPairing で最大3回送っていた
+- 対応: `connect()` は番号を出さない（`checkAuth` = getApplicationList で調べ、通ったときだけ更新）。番号を申し込むのは `startPairing()` だけで、
+  60秒以内の重複は送らない。出し直しは画面の「番号を出し直す」（`renew: true`）。番号違いでも自動では出し直さない
+- 仮テレビも、番号の表示中の再申し込みを取り消す動きにした（`state.cancelled`）
+
 ### Expo / 開発環境
 - Expo SDK 58。`npx expo install` はこの環境では api.expo.dev に届かず失敗したため、
   `node_modules/expo/bundledNativeModules.json` のバージョンを見て npm で入れた（家の PC では `npx expo install` を使う）
@@ -101,7 +100,6 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 
 ## 4. 実機で未確認のこと（家の PC で最初にやる）
 
-<<<<<<< HEAD
 2026-12-07 に確認したもの:
 - [x] `npm run tv:probe` でテレビが見つかるか、機種名が取れるか → KJ-49X8500C
 - [x] `npm run tv:probe -- <IP>` でボタン名を照合 → ボタン 117 個、アプリのボタンはすべてあり（`KEY_NAMES` 変更不要）
@@ -118,19 +116,10 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - [ ] iPhone のローカルネットワーク許可ダイアログが出るか（Expo Go では Expo Go 自身の許可になる）
 - [ ] 開発ビルド・本番で iOS の 401 が普通に受け取れるか（受け取れても回避策は害なし）
 - [ ] Android 実機
-=======
-- [ ] `npm run tv:probe` でテレビが見つかるか、機種名が取れるか
-- [ ] `npm run tv:probe -- <IP>` でボタン名を照合し、足りないものを `KEY_NAMES` に追加
-- [ ] `npm run tv:probe -- <IP> --pair --key mute` で PIN 登録・クッキー更新・ボタン送信が動くか
-  - 未登録時の actRegister が本当に 401 か、［遠隔操作］オフ時に何が返るか（`remoteControlOffError` の条件を調整）
-  - React Native で `Set-Cookie` が読めるか（読めなくてもネイティブのクッキー保存で動く想定）
+- [ ] 登録が切れた状態（クッキー失効後）からの再登録で、番号が取り消されずに登録できるか（2026-12-24 修正。下の「番号の申し込みは1回だけ」）
 - [ ] `npm run tv:probe -- <IP> --pair --app youtube`（と `primeVideo`）でアプリ名の照合と起動ができるか。
   見つからなければ実機のアプリ名を `APP_TITLES` に追加
-- [ ] HTTPS が必須の機種でないか（http で応答がなければ要調査）
-- [ ] Expo Go（同じ Wi-Fi）で、自動検出 → 機種名確認 → PIN → リモコン操作 の一連の流れ
-- [ ] iPhone のローカルネットワーク許可ダイアログが出るか
-- [ ] `npm run phone:publish` で公開した版が、PC を切った状態で Expo Go から開けるか
->>>>>>> df919096c8ba171930ca6b935ee3e63cae92f10a
+- [x] `npm run phone:publish` で公開した版が Expo Go から開けるか → iPhone で開けた（2026-12-24）
 - [ ] Codespaces の ngrok トンネルと「スマホで開く」ページ（この環境からは ngrok に届かず未確認）
 
 ## 5. 次の作業候補（優先順）

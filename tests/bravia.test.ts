@@ -79,18 +79,52 @@ describe('PIN 登録', () => {
     assert.equal(await d.startPairing(), 'pinShown');
     await assert.rejects(d.completePairing('12'), /4桁/);
     await assert.rejects(d.completePairing('0000'), WrongPinError);
-    await d.startPairing();
     await d.completePairing('4321');
     await d.connect();
     assert.equal((await d.getStatus()).connected, true);
     await d.sendKey('volumeUp');
   });
 
-  it('アプリ再起動後は PIN なしで再接続（クッキー更新）', async () => {
+  it('クッキーがなくても、登録済みなら PIN なしで登録し直せる', async () => {
     const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: id });
+    await assert.rejects(d.connect(), NeedsPairingError);
+    assert.equal(await d.startPairing(), 'alreadyPaired');
     await d.connect();
     assert.equal((await d.getStatus()).connected, true);
-    assert.equal(await d.startPairing(), 'alreadyPaired');
+  });
+
+  it('アプリ再起動後は、端末に残ったクッキーで再接続して期限を延ばす', async () => {
+    // iOS はクッキーを自動で保存・送信する。Node の fetch にはないので再現する
+    const real = globalThis.fetch;
+    const jar = [...tv.state.cookies].at(-1);
+    globalThis.fetch = (url, init) =>
+      real(url, { ...init, headers: { Cookie: `auth=${jar}`, ...(init?.headers as Record<string, string>) } });
+    try {
+      const count = tv.state.cookies.size;
+      const d = new BraviaDriver(tv.host, { kind: 'pin', clientId: id });
+      await d.connect();
+      assert.equal(tv.state.cookies.size, count + 1);
+      assert.equal(tv.state.pinShownFor, null);
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+
+  it('登録が切れていても、番号の申し込みは1回だけ（テレビに取り消されない）', async () => {
+    const auth = { kind: 'pin', clientId: `tvremote:expired-${Date.now()}` } as const;
+    // 起動時のリモコン画面 → 設定画面の接続テスト → 確認画面の「はい」（それぞれ別のタイミング）
+    await assert.rejects(new BraviaDriver(tv.host, auth).connect(), NeedsPairingError);
+    const d = new BraviaDriver(tv.host, auth);
+    await assert.rejects(d.connect(), NeedsPairingError);
+    assert.equal(tv.state.pinShownFor, null, '「はい」の前に番号を出さない');
+    assert.equal(await d.startPairing(), 'pinShown');
+    // ボタンの押し直しや別画面からの申し込みが重なっても送らない
+    assert.equal(await new BraviaDriver(tv.host, auth).startPairing(), 'pinShown');
+    assert.equal(tv.state.cancelled, 0);
+    await d.completePairing('4321');
+    await d.connect();
+    assert.equal((await d.getStatus()).connected, true);
+    assert.equal(tv.state.cancelled, 0);
   });
 
   it('別のスマホは別に登録が必要', async () => {
@@ -112,7 +146,6 @@ describe('PIN 登録（iOS: 401 の応答が返らない場合）', () => {
     await assert.rejects(d.connect(), NeedsPairingError);
     assert.equal(await d.startPairing(), 'pinShown');
     await assert.rejects(d.completePairing('0000'), WrongPinError);
-    await d.startPairing();
     await d.completePairing('4321');
     await d.connect();
     assert.equal((await d.getStatus()).connected, true);

@@ -8,11 +8,13 @@ interface Props {
   busy: boolean;
   error: string | null;
   onSubmit: (pin: string) => void;
+  /** 番号を出し直す */
+  onRenew: () => void;
   onCancel: () => void;
 }
 
 /** テレビ画面に表示された4桁の番号を入力してもらう */
-export function PinModal({ visible, model, busy, error, onSubmit, onCancel }: Props) {
+export function PinModal({ visible, model, busy, error, onSubmit, onRenew, onCancel }: Props) {
   const [pin, setPin] = useState('');
   const ready = pin.length === 4 && !busy;
 
@@ -47,6 +49,13 @@ export function PinModal({ visible, model, busy, error, onSubmit, onCancel }: Pr
             style={({ pressed }) => [styles.primary, (!ready || pressed) && { opacity: 0.5 }]}
           >
             {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={styles.primaryText}>登録する</Text>}
+          </Pressable>
+          <Pressable
+            onPress={onRenew}
+            disabled={busy}
+            style={({ pressed }) => [styles.secondary, (busy || pressed) && { opacity: 0.5 }]}
+          >
+            <Text style={styles.secondaryText}>番号を出し直す</Text>
           </Pressable>
           <Pressable onPress={onCancel} style={({ pressed }) => [styles.secondary, pressed && { opacity: 0.7 }]}>
             <Text style={styles.secondaryText}>キャンセル</Text>
