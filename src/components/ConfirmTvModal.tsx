@@ -1,4 +1,5 @@
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, StyleSheet, Text, View } from 'react-native';
+import { TapPressable } from '@/components/TapPressable';
 import { colors } from '@/theme';
 
 export interface ConfirmTvInfo {
@@ -52,12 +53,12 @@ export function ConfirmTvModal({ info, onConfirm, onCancel }: Props) {
 
             {info.nextHint && <Text style={styles.hint}>{info.nextHint}</Text>}
 
-            <Pressable onPress={onConfirm} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
+            <TapPressable onPress={onConfirm} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
               <Text style={styles.primaryText}>はい、このテレビです</Text>
-            </Pressable>
-            <Pressable onPress={onCancel} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
+            </TapPressable>
+            <TapPressable onPress={onCancel} style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
               <Text style={styles.secondaryText}>違う（登録しない）</Text>
-            </Pressable>
+            </TapPressable>
           </View>
         )}
       </View>

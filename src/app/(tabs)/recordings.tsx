@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { TapPressable } from '@/components/TapPressable';
 import type { RecordingRequest } from '@/drivers/TvDriver';
 import { useServices } from '@/ServicesProvider';
 import { colors } from '@/theme';
@@ -42,7 +43,7 @@ export default function RecordingsScreen() {
               {fmt(item.start)} 〜 {fmt(item.end)}
             </Text>
           </View>
-          <Pressable
+          <TapPressable
             onPress={async () => {
               await tv.cancelRecording?.(item.id);
               load();
@@ -50,7 +51,7 @@ export default function RecordingsScreen() {
             style={styles.cancel}
           >
             <Text style={styles.cancelText}>取消</Text>
-          </Pressable>
+          </TapPressable>
         </View>
       )}
     />

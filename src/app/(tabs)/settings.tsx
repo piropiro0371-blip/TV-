@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { TapPressable } from '@/components/TapPressable';
 import { type ConfirmTvInfo, ConfirmTvModal } from '@/components/ConfirmTvModal';
 import { discoverTvs } from '@/discovery/discover';
 import type { FoundTv } from '@/discovery/types';
@@ -305,7 +306,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
         onRenew={renewPin}
         onCancel={cancelPin}
       />
-      <Pressable
+      <TapPressable
         onPress={startScan}
         disabled={scan.phase === 'scanning'}
         style={({ pressed }) => [styles.scanBtn, (pressed || scan.phase === 'scanning') && { opacity: 0.7 }]}
@@ -320,13 +321,13 @@ function SettingsForm({ initial }: { initial: Settings }) {
         ) : (
           <Text style={styles.scanText}>📡 テレビを自動で探す</Text>
         )}
-      </Pressable>
+      </TapPressable>
 
       {(scan.phase === 'scanning' || scan.phase === 'done') &&
         scan.found.map((tv) => {
           const selected = draft.host === tv.host && draft.driver === tv.driver;
           return (
-            <Pressable key={tv.host} onPress={() => choose(tv)} style={[styles.found, selected && styles.foundOn]}>
+            <TapPressable key={tv.host} onPress={() => choose(tv)} style={[styles.found, selected && styles.foundOn]}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.foundTitle}>
                   {tv.maker} {tv.model ?? ''}
@@ -334,7 +335,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
                 <Text style={styles.foundSub}>{tv.host}</Text>
               </View>
               <Text style={[styles.foundPick, selected && { color: colors.accent }]}>{selected ? '✓ 選択中' : '選ぶ'}</Text>
-            </Pressable>
+            </TapPressable>
           );
         })}
 
@@ -360,13 +361,13 @@ function SettingsForm({ initial }: { initial: Settings }) {
       <Text style={styles.label}>テレビの種類</Text>
       <View style={styles.segment}>
         {DRIVERS.map((d) => (
-          <Pressable
+          <TapPressable
             key={d.kind}
             onPress={() => set({ driver: d.kind })}
             style={[styles.segBtn, draft.driver === d.kind && styles.segBtnOn]}
           >
             <Text style={[styles.segText, draft.driver === d.kind && styles.segTextOn]}>{d.label}</Text>
-          </Pressable>
+          </TapPressable>
         ))}
       </View>
 
@@ -386,13 +387,13 @@ function SettingsForm({ initial }: { initial: Settings }) {
           <Text style={styles.label}>登録方法</Text>
           <View style={styles.segment}>
             {AUTHS.map((a) => (
-              <Pressable
+              <TapPressable
                 key={a.kind}
                 onPress={() => set({ auth: a.kind })}
                 style={[styles.segBtn, draft.auth === a.kind && styles.segBtnOn]}
               >
                 <Text style={[styles.segText, draft.auth === a.kind && styles.segTextOn]}>{a.label}</Text>
-              </Pressable>
+              </TapPressable>
             ))}
           </View>
           {draft.auth === 'psk' && (
@@ -413,7 +414,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
         </>
       )}
 
-      <Pressable
+      <TapPressable
         onPress={saveAndTest}
         disabled={busy}
         style={({ pressed }) => [styles.primary, (pressed || busy) && { opacity: 0.7 }]}
@@ -425,7 +426,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
             {isBravia ? '接続テストして登録' : '保存'}
           </Text>
         )}
-      </Pressable>
+      </TapPressable>
 
       {result && <Text style={[styles.result, { color: result.ok ? colors.green : colors.danger }]}>{result.text}</Text>}
 

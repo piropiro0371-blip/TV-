@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, StyleSheet, Text, TextInput, View } from 'react-native';
+import { TapPressable } from '@/components/TapPressable';
 import { colors } from '@/theme';
 
 interface Props {
@@ -43,23 +44,23 @@ export function PinModal({ visible, model, busy, error, onSubmit, onRenew, onCan
           <Text style={styles.note}>
             番号はテレビの画面にだけ表示されるので、他の部屋のテレビを間違って登録することはありません。
           </Text>
-          <Pressable
+          <TapPressable
             onPress={() => onSubmit(pin)}
             disabled={!ready}
             style={({ pressed }) => [styles.primary, (!ready || pressed) && { opacity: 0.5 }]}
           >
             {busy ? <ActivityIndicator color={colors.bg} /> : <Text style={styles.primaryText}>登録する</Text>}
-          </Pressable>
-          <Pressable
+          </TapPressable>
+          <TapPressable
             onPress={onRenew}
             disabled={busy}
             style={({ pressed }) => [styles.secondary, (busy || pressed) && { opacity: 0.5 }]}
           >
             <Text style={styles.secondaryText}>番号を出し直す</Text>
-          </Pressable>
-          <Pressable onPress={onCancel} style={({ pressed }) => [styles.secondary, pressed && { opacity: 0.7 }]}>
+          </TapPressable>
+          <TapPressable onPress={onCancel} style={({ pressed }) => [styles.secondary, pressed && { opacity: 0.7 }]}>
             <Text style={styles.secondaryText}>キャンセル</Text>
-          </Pressable>
+          </TapPressable>
         </View>
       </View>
     </Modal>

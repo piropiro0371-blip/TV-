@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TapPressable } from '@/components/TapPressable';
 import type { Channel, Program } from '@/epg/EpgProvider';
 import { useServices } from '@/ServicesProvider';
 import { colors } from '@/theme';
@@ -102,7 +103,7 @@ function Guide() {
                     const height = ((end - Math.max(p.start.getTime(), from.getTime())) / 60_000) * PX_PER_MIN;
                     const isReserved = reserved.has(p.id);
                     return (
-                      <Pressable
+                      <TapPressable
                         key={p.id}
                         onPress={() => reserve(p)}
                         style={[styles.prog, { top, height: height - 2 }, isReserved && styles.progReserved]}
@@ -113,7 +114,7 @@ function Guide() {
                         <Text style={styles.progTitle} numberOfLines={3}>
                           {p.title}
                         </Text>
-                      </Pressable>
+                      </TapPressable>
                     );
                   })}
               </View>

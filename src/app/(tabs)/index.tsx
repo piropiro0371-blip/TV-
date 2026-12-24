@@ -1,6 +1,7 @@
 import { Link } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { TapPressable } from '@/components/TapPressable';
 import {
   type ChannelNumber,
   type RemoteKey,
@@ -23,7 +24,7 @@ type BtnProps = {
 
 function Btn({ k, label, onPress, color, dark }: BtnProps) {
   return (
-    <Pressable
+    <TapPressable
       accessibilityLabel={label}
       onPress={() => onPress(k)}
       style={({ pressed }) => [
@@ -33,7 +34,7 @@ function Btn({ k, label, onPress, color, dark }: BtnProps) {
       ]}
     >
       <Text style={[styles.btnText, dark && { color: colors.bg }]}>{label}</Text>
-    </Pressable>
+    </TapPressable>
   );
 }
 
@@ -122,14 +123,14 @@ function Remote({ tv }: { tv: TvDriver }) {
       {tv.launchApp && (
         <View style={styles.row}>
           {APPS.map((app) => (
-            <Pressable
+            <TapPressable
               key={app}
               accessibilityLabel={`${TV_APP_LABELS[app]}を起動`}
               onPress={() => run(() => tv.launchApp!(app))}
               style={({ pressed }) => [styles.btn, styles.appBtn, pressed && { opacity: 0.6 }]}
             >
               <Text style={styles.btnText}>▶ {TV_APP_LABELS[app]}</Text>
-            </Pressable>
+            </TapPressable>
           ))}
         </View>
       )}
@@ -142,14 +143,14 @@ function Remote({ tv }: { tv: TvDriver }) {
 
       <View style={styles.grid}>
         {CHANNELS.map((n) => (
-          <Pressable
+          <TapPressable
             key={n}
             accessibilityLabel={`チャンネル${n}`}
             onPress={() => run(async () => (tv.setChannel ? tv.setChannel(n) : tv.sendKey(`num${n}`)))}
             style={({ pressed }) => [styles.btn, styles.numBtn, pressed && { opacity: 0.6 }]}
           >
             <Text style={styles.btnText}>{n}</Text>
-          </Pressable>
+          </TapPressable>
         ))}
       </View>
 

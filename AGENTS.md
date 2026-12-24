@@ -45,6 +45,7 @@ Docs: https://docs.expo.dev/eas/index.md
 - **作業を始める前に `docs/HANDOFF.md` を読む**（経緯・判断の理由・実機で未確認のこと）。大きな判断をしたら HANDOFF.md も更新する。
 - 画面は `src/app/`（Expo Router）。テレビ操作は `src/drivers/TvDriver.ts`、番組表は `src/epg/EpgProvider.ts` の interface を通して使う。画面から特定メーカーの処理を直接呼ばない。
 - 新しいメーカー対応は `TvDriver` を実装したクラスを追加し、`src/services.ts` で切り替える。
+- ボタンには `Pressable` ではなく `src/components/TapPressable.tsx` を使う（控えめな操作音と振動が付く）。
 - UI の文言は日本語。色は `src/theme.ts` を使う。
 - 完了前に `npm run typecheck`・`npm run lint`・`npm test` を実行する。実機がなければ `npm run fake-tv`（仮の BRAVIA）で確認できる。
 - 実機のテレビは `npm run tv:probe`（家の PC から。テレビと同じ LAN が必要）で調べられる。
