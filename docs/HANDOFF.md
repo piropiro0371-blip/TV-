@@ -16,11 +16,20 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 
 | 機能 | 状態 | 場所 |
 | --- | --- | --- |
+<<<<<<< HEAD
 | リモコン画面（電源・音量・十字・1〜12ch・色・番組表・録画） | **実機 OK**（iPhone + Expo Go、2026-12-07） | `src/app/(tabs)/index.tsx` |
 | BRAVIA ドライバー（REST API + IRCC-IP） | **実機 OK**（http のまま。HTTPS 不要） | `src/drivers/BraviaDriver.ts` |
 | PIN 登録（テレビ画面の4桁）＋事前共有キー | PIN は**実機 OK**（iOS 向けの回避策あり、3章）。事前共有キーは未確認 | 同上、`src/components/PinModal.tsx` |
 | Wi-Fi 内のテレビ自動検出＋機種名特定 | **実機 OK**（PC の tv:probe・iPhone とも） | `src/discovery/` |
 | 登録前の機種名確認ステップ（確認前はテレビに番号を出さない） | 実装済み | `src/components/ConfirmTvModal.tsx` |
+=======
+| リモコン画面（電源・音量・十字・1〜12ch・色・番組表・録画） | 実装済み・実機未確認 | `src/app/(tabs)/index.tsx` |
+| BRAVIA ドライバー（REST API + IRCC-IP） | 実装済み・実機未確認 | `src/drivers/BraviaDriver.ts` |
+| PIN 登録（テレビ画面の4桁）＋事前共有キー | 実装済み・実機未確認 | 同上、`src/components/PinModal.tsx` |
+| Wi-Fi 内のテレビ自動検出＋機種名特定 | 実装済み・実機未確認 | `src/discovery/` |
+| 登録前の機種名確認ステップ | 実装済み | `src/components/ConfirmTvModal.tsx` |
+| YouTube・Prime Video 起動ボタン | 実装済み・実機未確認 | `BraviaDriver.launchApp`, `findApp` |
+>>>>>>> df919096c8ba171930ca6b935ee3e63cae92f10a
 | 設定の保存（秘密情報は SecureStore） | 実装済み | `src/settings.ts` |
 | 番組表・録画予約画面 | **デモデータ**。BRAVIA では予約不可の案内を表示 | `src/app/(tabs)/guide.tsx` 他 |
 | Codespaces 自動起動（最新取り込み・ngrok トンネル・スマホで開くページ） | 実装済み・**トンネルは未確認** | `scripts/start-dev.sh`, `scripts/status-server.mjs` |
@@ -36,6 +45,9 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - `system/getInterfaceInformation` は**認証不要**で機種名を返す → 自動検出に使用
 - `system/getRemoteControllerInfo` でボタン名→IRCC コードの対応表が取れる（機種で名前が違う可能性 → `npm run tv:probe` で照合）
 - 電源は IRCC のトグルより `setPowerStatus` が確実なのでそちらを使用
+- アプリ起動: `appControl/getApplicationList`（要認証）で一覧 → `setActiveApp {uri}`。URI は機種で違う可能性があるので
+  **アプリ名で探す**（`findApp`。YouTube は「YouTube Kids/Music」を避けて完全一致優先、Prime Video は日本語表記も）。
+  エラー 41402（受付済み・完了不明）は成功扱い、41401 は起動失敗
 
 ### 認証（PIN 登録を既定にした理由）
 - オーナーが「事前共有キーは面倒」→ PIN 登録を既定に。事前共有キーも選択可
@@ -79,8 +91,17 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - Codespaces 上ではスマホのカメラで QR が読めない（同じスマホで見ている）ので、タップで開ける `exp://` リンクのページ（ポート 8082）を用意
 - ブラウザ版（Web プレビュー）からはテレビに接続できない（LAN 外・CORS）。実機確認は Expo Go か開発ビルドで
 
+### PC なしでスマホだけで動かす
+- EAS Update で公開 → Expo Go で開く（`npm run phone:setup` / `phone:publish`）。Apple の有料登録は不要
+- Expo Go で開けるのは自分（または所属組織）が所有するプロジェクトだけ（2026年5月から）。同じ Expo アカウントでのログインが前提
+- runtimeVersion は appVersion ポリシー（EAS CLI のコードに Expo Go が対応と明記）
+- 専用アプリ化（ホーム画面アイコン）は Apple Developer Program + EAS Build。`npm run phone:build`。
+  bundleIdentifier は仮に `com.piropiro0371.tvremote`（Apple に登録する前なら変更可。ストア公開後は変更不可）
+- 注意：Expo の古い文書には「runtimeVersion 付きの更新は Expo Go で開けない」との記述も残る。開けなければ `runtimeVersion` を sdkVersion ポリシーにして試す
+
 ## 4. 実機で未確認のこと（家の PC で最初にやる）
 
+<<<<<<< HEAD
 2026-12-07 に確認したもの:
 - [x] `npm run tv:probe` でテレビが見つかるか、機種名が取れるか → KJ-49X8500C
 - [x] `npm run tv:probe -- <IP>` でボタン名を照合 → ボタン 117 個、アプリのボタンはすべてあり（`KEY_NAMES` 変更不要）
@@ -97,6 +118,19 @@ claude.ai のチャットで開発してきた経緯・判断の理由・未検�
 - [ ] iPhone のローカルネットワーク許可ダイアログが出るか（Expo Go では Expo Go 自身の許可になる）
 - [ ] 開発ビルド・本番で iOS の 401 が普通に受け取れるか（受け取れても回避策は害なし）
 - [ ] Android 実機
+=======
+- [ ] `npm run tv:probe` でテレビが見つかるか、機種名が取れるか
+- [ ] `npm run tv:probe -- <IP>` でボタン名を照合し、足りないものを `KEY_NAMES` に追加
+- [ ] `npm run tv:probe -- <IP> --pair --key mute` で PIN 登録・クッキー更新・ボタン送信が動くか
+  - 未登録時の actRegister が本当に 401 か、［遠隔操作］オフ時に何が返るか（`remoteControlOffError` の条件を調整）
+  - React Native で `Set-Cookie` が読めるか（読めなくてもネイティブのクッキー保存で動く想定）
+- [ ] `npm run tv:probe -- <IP> --pair --app youtube`（と `primeVideo`）でアプリ名の照合と起動ができるか。
+  見つからなければ実機のアプリ名を `APP_TITLES` に追加
+- [ ] HTTPS が必須の機種でないか（http で応答がなければ要調査）
+- [ ] Expo Go（同じ Wi-Fi）で、自動検出 → 機種名確認 → PIN → リモコン操作 の一連の流れ
+- [ ] iPhone のローカルネットワーク許可ダイアログが出るか
+- [ ] `npm run phone:publish` で公開した版が、PC を切った状態で Expo Go から開けるか
+>>>>>>> df919096c8ba171930ca6b935ee3e63cae92f10a
 - [ ] Codespaces の ngrok トンネルと「スマホで開く」ページ（この環境からは ngrok に届かず未確認）
 
 ## 5. 次の作業候補（優先順）

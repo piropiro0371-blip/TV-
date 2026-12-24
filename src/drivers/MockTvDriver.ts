@@ -1,4 +1,12 @@
-import type { ChannelNumber, RecordingRequest, RemoteKey, TvDriver, TvStatus } from './TvDriver';
+import {
+  type ChannelNumber,
+  type RecordingRequest,
+  type RemoteKey,
+  type TvApp,
+  TV_APP_LABELS,
+  type TvDriver,
+  type TvStatus,
+} from './TvDriver';
 
 /**
  * 実機なしで画面開発するためのダミードライバー。
@@ -52,6 +60,11 @@ export class MockTvDriver implements TvDriver {
 
   async setChannel(num: ChannelNumber) {
     this.status.channel = String(num);
+  }
+
+  async launchApp(app: TvApp) {
+    this.status.powerOn = true;
+    this.status.channel = TV_APP_LABELS[app];
   }
 
   async scheduleRecording(req: RecordingRequest) {

@@ -8,6 +8,8 @@ import {
   type RemoteKey,
   type TvDriver,
   TvError,
+  type TvApp,
+  TV_APP_LABELS,
   type TvStatus,
 } from './TvDriver';
 
@@ -62,6 +64,28 @@ export const KEY_NAMES: Record<RemoteKey, string[]> = {
   num11: ['Num11'],
   num12: ['Num12'],
 };
+
+/**
+ * テレビのアプリ一覧（getApplicationList の title）から探すための名前。
+ * 「YouTube Kids」「YouTube Music」などを避けるため、YouTube は完全一致を優先する。
+ */
+const APP_TITLES: Record<TvApp, { exact: RegExp[]; partial: RegExp[] }> = {
+  youtube: { exact: [/^youtube$/i], partial: [/^youtube(?!.*(kids|music|キッズ|ミュージック))/i] },
+  primeVideo: {
+    exact: [/^prime video$/i, /^プライム・?ビデオ$/],
+    partial: [/prime video/i, /プライム・?ビデオ/, /amazon prime/i],
+  },
+};
+
+/** アプリ一覧から目的のアプリを探す（見つからなければ undefined） */
+export function findApp<T extends { title: string }>(apps: T[], app: TvApp): T | undefined {
+  const { exact, partial } = APP_TITLES[app];
+  for (const patterns of [exact, partial]) {
+    const hit = apps.find((a) => patterns.some((p) => p.test(a.title.trim())));
+    if (hit) return hit;
+  }
+  return undefined;
+}
 
 const TIMEOUT_MS = 5000;
 /** 自動検出で1台あたり待つ時間 */
@@ -247,6 +271,35 @@ export class BraviaDriver implements TvDriver {
 
   async setChannel(num: ChannelNumber) {
     await this.sendKey(`num${num}`);
+  }
+
+  private apps?: { title: string; uri: string }[];
+
+  /** テレビに入っているアプリの一覧（要認証。1回取得したら使い回す） */
+  async getApps() {
+    if (!this.apps) {
+      const [list] = await this.rpc<[{ title: string; uri: string }[]]>('appControl', 'getApplicationList');
+      this.apps = list ?? [];
+    }
+    return this.apps;
+  }
+
+  async launchApp(app: TvApp) {
+    // テレビに入っているアプリの一覧から名前で探して起動（URI は機種で違うため決め打ちしない）
+    const target = findApp(await this.getApps(), app);
+    if (!target) {
+      throw new TvError(`テレビに「${TV_APP_LABELS[app]}」アプリが見つかりません。`);
+    }
+    try {
+      await this.rpc('appControl', 'setActiveApp', [{ uri: target.uri }]);
+    } catch (e) {
+      // 41402: 受け付けたが起動完了は不明 → 成功扱い
+      if (e instanceof TvError && e.message.includes('41402')) return;
+      if (e instanceof TvError && e.message.includes('41401')) {
+        throw new TvError(`「${TV_APP_LABELS[app]}」を起動できませんでした。テレビで別の操作中でないか確認してください。`);
+      }
+      throw e;
+    }
   }
 
   // ---- PIN 登録 ----

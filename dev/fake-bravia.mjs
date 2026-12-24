@@ -12,6 +12,7 @@
 //     Authorization: Basic base64(":PIN") で登録 → Set-Cookie auth=...、
 //     登録済みの clientid なら PIN なしで新しいクッキー
 //   - /sony/ircc は SOAP（X_SendIRCC）
+//   - /sony/appControl getApplicationList（要認証）/ setActiveApp {uri}
 // 実機と違う可能性がある点: エラー時の HTTP ステータス、［遠隔操作］オフ時の応答
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -28,12 +29,34 @@ const CODES = [
   ['Rec', 'AAAAAgAAAJcAAAAgAw=='],
 ].map(([name, value]) => ({ name, value }));
 
+const DEFAULT_APPS = [
+  { title: 'YouTube Kids', uri: 'com.sony.dtv.com.google.android.apps.youtube.kids.ShellActivity' },
+  { title: 'YouTube', uri: 'com.sony.dtv.com.google.android.youtube.tv.ShellActivity' },
+  { title: 'Prime Video', uri: 'com.sony.dtv.com.amazon.amazonvideo.livingroom.StartupActivity' },
+  { title: 'Netflix', uri: 'com.sony.dtv.com.netflix.ninja.MainActivity' },
+];
+
 /**
+<<<<<<< HEAD
  * @param {{ port?: number, psk?: string, pin?: string, lenient?: boolean, model?: string, cors?: boolean, hang401?: boolean }} [opts]
  *   hang401: actRegister の 401 を返さず黙る（iOS で 401 の応答が受け取れない状態の再現）
  */
 export function startFakeBravia(opts = {}) {
   const { port = 0, psk = '1234', pin = '4321', lenient = false, model = 'KJ-55X85K', cors = false, hang401 = false } = opts;
+=======
+ * @param {{ port?: number, psk?: string, pin?: string, lenient?: boolean, model?: string, cors?: boolean, apps?: {title: string, uri: string}[] }} [opts]
+ */
+export function startFakeBravia(opts = {}) {
+  const {
+    port = 0,
+    psk = '1234',
+    pin = '4321',
+    lenient = false,
+    model = 'KJ-55X85K',
+    cors = false,
+    apps = DEFAULT_APPS,
+  } = opts;
+>>>>>>> df919096c8ba171930ca6b935ee3e63cae92f10a
   const state = {
     power: false,
     volume: 15,
@@ -43,6 +66,8 @@ export function startFakeBravia(opts = {}) {
     pinShownFor: null,
     /** 受け取ったボタン名の履歴 */
     keys: [],
+    /** 起動したアプリの URI */
+    activeApp: null,
   };
   const newCookie = () => {
     const c = 'tok' + Math.random().toString(36).slice(2);
@@ -133,6 +158,14 @@ export function startFakeBravia(opts = {}) {
         return send({
           result: [[{ target: 'speaker', volume: state.volume, mute: state.mute, maxVolume: 100, minVolume: 0 }]],
         });
+      }
+      if (method === 'getApplicationList') return send({ result: [apps] });
+      if (method === 'setActiveApp') {
+        const uri = params?.[0]?.uri;
+        if (!apps.some((a) => a.uri === uri)) return send({ error: [41401, 'Failed to launch'] });
+        state.activeApp = uri;
+        state.power = true;
+        return send({ result: [] });
       }
       if (method === 'getPlayingContentInfo') {
         return send({ result: [{ dispNum: '011', title: 'テストTV', programTitle: '夕方のニュース' }] });

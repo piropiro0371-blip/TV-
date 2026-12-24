@@ -7,6 +7,7 @@
  *   npm run tv:probe -- 192.168.1.20    機種名・ボタン一覧を調べ、アプリのボタン対応表と照合
  *   npm run tv:probe -- 192.168.1.20 --pair        PIN 登録を試す（テレビ画面の番号を入力）
  *   npm run tv:probe -- 192.168.1.20 --pair --key mute   登録後にボタンを送る（mute は2回送って元に戻す）
+ *   npm run tv:probe -- 192.168.1.20 --pair --app youtube  登録後にアプリを起動（youtube / primeVideo）
  *
  * PIN 登録に使う識別子は ~/.tv-remote-probe-clientid に保存（アプリとは別の機器として登録される）。
  */
@@ -16,14 +17,16 @@ import { homedir, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { scanHosts, subnetHosts } from '@/discovery/scan';
-import { BraviaDriver, KEY_NAMES } from '@/drivers/BraviaDriver';
-import type { RemoteKey } from '@/drivers/TvDriver';
+import { BraviaDriver, findApp, KEY_NAMES } from '@/drivers/BraviaDriver';
+import type { RemoteKey, TvApp } from '@/drivers/TvDriver';
 import { NeedsPairingError } from '@/drivers/TvDriver';
 
 const args = process.argv.slice(2);
 const host = args.find((a) => !a.startsWith('--'));
 const keyIdx = args.indexOf('--key');
 const keyToSend = keyIdx >= 0 ? (args[keyIdx + 1] as RemoteKey) : undefined;
+const appIdx = args.indexOf('--app');
+const appToLaunch = appIdx >= 0 ? (args[appIdx + 1] as TvApp) : undefined;
 
 async function rpc(h: string, service: string, method: string) {
   const res = await fetch(`http://${h}/sony/${service}`, {
@@ -104,6 +107,16 @@ async function pair(h: string) {
     await tv.connect();
   }
   console.log('状態:', JSON.stringify(await tv.getStatus()));
+  const apps = await tv.getApps();
+  console.log(`アプリ ${apps.length} 個:`, apps.map((a) => a.title).join(', '));
+  for (const app of ['youtube', 'primeVideo'] as TvApp[]) {
+    const hit = findApp(apps, app);
+    console.log(hit ? `  ✓ ${app} → 「${hit.title}」` : `  ⚠ ${app} が見つかりません → APP_TITLES に名前を追加`);
+  }
+  if (appToLaunch) {
+    await tv.launchApp(appToLaunch);
+    console.log(`アプリ ${appToLaunch} を起動しました`);
+  }
   if (keyToSend) {
     await tv.sendKey(keyToSend);
     console.log(`ボタン ${keyToSend} を送りました`);

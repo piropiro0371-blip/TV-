@@ -1,7 +1,15 @@
 import { Link } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { type ChannelNumber, type RemoteKey, type TvDriver, TvError, type TvStatus } from '@/drivers/TvDriver';
+import {
+  type ChannelNumber,
+  type RemoteKey,
+  type TvApp,
+  TV_APP_LABELS,
+  type TvDriver,
+  TvError,
+  type TvStatus,
+} from '@/drivers/TvDriver';
 import { useServices } from '@/ServicesProvider';
 import { colors } from '@/theme';
 
@@ -30,6 +38,7 @@ function Btn({ k, label, onPress, color, dark }: BtnProps) {
 }
 
 const CHANNELS: ChannelNumber[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const APPS: TvApp[] = ['youtube', 'primeVideo'];
 
 const message = (e: unknown) => (e instanceof TvError ? e.message : '操作に失敗しました');
 
@@ -109,6 +118,21 @@ function Remote({ tv }: { tv: TvDriver }) {
           </View>
         )}
       </View>
+
+      {tv.launchApp && (
+        <View style={styles.row}>
+          {APPS.map((app) => (
+            <Pressable
+              key={app}
+              accessibilityLabel={`${TV_APP_LABELS[app]}を起動`}
+              onPress={() => run(() => tv.launchApp!(app))}
+              style={({ pressed }) => [styles.btn, styles.appBtn, pressed && { opacity: 0.6 }]}
+            >
+              <Text style={styles.btnText}>▶ {TV_APP_LABELS[app]}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
 
       <View style={styles.row}>
         <Btn onPress={press} k="power" label="電源" color={colors.danger} />
@@ -196,5 +220,6 @@ const styles = StyleSheet.create({
   ghost: { backgroundColor: 'transparent' },
   spacer: { flex: 1 },
   numBtn: { flexBasis: '30%', flexGrow: 1 },
+  appBtn: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   btnText: { color: colors.text, fontSize: 15, fontWeight: '600' },
 });

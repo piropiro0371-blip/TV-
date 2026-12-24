@@ -22,6 +22,7 @@
 | 状態表示（電源・音量・視聴中のチャンネル） | ○ |
 | Wi-Fi 内のテレビの自動検出と機種名の特定 | ○（10〜20秒） |
 | テレビの番組表を開く／いま見ている番組を録画 | ○（「番組表」「録画」ボタン） |
+| YouTube・Prime Video の起動 | ○（テレビに入っているアプリを名前で探して起動） |
 | アプリの番組表から録画予約 | ×（BRAVIA の公開 API に予約機能がないため。テレビの番組表で予約） |
 | 番組データの取得 | ×（同上。アプリの番組表は現在デモデータ） |
 
@@ -56,7 +57,23 @@
 npm run tv:probe                         # 同じネットワークのテレビを探す
 npm run tv:probe -- 192.168.1.20         # 機種名とボタン一覧を調べて、アプリのボタン対応と照合
 npm run tv:probe -- 192.168.1.20 --pair --key mute   # PIN 登録して消音ボタンを送る（2回送って元に戻す）
+npm run tv:probe -- 192.168.1.20 --pair --app youtube  # アプリ一覧を表示して YouTube を起動（primeVideo も可）
 ```
+
+## スマホだけで使う（PC を切っていても動く）
+
+アプリを Expo のサーバー（EAS Update）に公開し、Expo Go から開きます。無料の Expo アカウントで使えます。
+
+1. 最初の1回だけ（PC）：`npm run phone:setup` でログインと設定 → 変わった `app.json` をコミットして push
+2. 公開（PC。アプリを更新したときも毎回）：`npm run phone:publish`
+3. スマホの Expo Go で**同じ Expo アカウント**にログインし、プロジェクト一覧から「TVリモコン」を開く
+
+2 が終われば PC は切って構いません。テレビの操作にはテレビと同じ Wi-Fi が必要です。
+
+### ホーム画面にアイコンを置く
+
+- **無料（Expo Go を開く近道）**：`npm run phone:link` のリンクを、iPhone の「ショートカット」アプリの「URLを開く」に登録 →「ホーム画面に追加」で `assets/icon.png` をアイコンに指定
+- **専用アプリ（Apple Developer Program が必要）**：`npm run phone:build` で iPhone を登録してビルドし、表示されたリンクからインストール。以後の更新は `npm run phone:publish` で届く（ネイティブ部品を変えたときは再ビルド）
 
 ## クラウドで開発する（GitHub Codespaces・外出先から）
 
