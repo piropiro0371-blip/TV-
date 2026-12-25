@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 
 /** 操作音の大きさ（0〜1）。控えめにしておく */
-const VOLUME = 0.3;
+const VOLUME = 0.55;
 /** 連打しても音が途切れないように、順番に使い回す数 */
 const POOL_SIZE = 3;
 
@@ -26,9 +26,9 @@ export function prepareTapFeedback() {
   }
 }
 
-/** タップできたことを、小さな音と軽い振動で知らせる。失敗しても操作は止めない */
+/** タップできたことを、小さな音と振動で知らせる（Light は実機で感じられなかったため Heavy）。失敗しても操作は止めない */
 export function tapFeedback() {
-  if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
   prepareTapFeedback();
   if (!players?.length) return;
   try {
